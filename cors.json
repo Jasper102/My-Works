@@ -1,0 +1,7 @@
+[
+  {
+    "origin": ["http://localhost:8000", "https://REPLACE_WITH_ARCHIVE_DOMAIN"],
+    "method": ["GET"],
+    "maxAgeSeconds": 3600
+  }
+]

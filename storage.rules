@@ -1,0 +1,28 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function owner() {
+      return request.auth != null && request.auth.uid == 'xwGxp5RLPPbYdwNKgyI1oSiGPjl2';
+    }
+    function mediaReader() {
+      return request.auth != null && request.auth.uid == 'archive-media-reader'
+        && request.auth.token.archiveMediaReader == true;
+    }
+    function id(value) {
+      return value.matches('[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}');
+    }
+    function saved(book, media) {
+      return firestore.exists(/databases/(default)/documents/books/$(book)/media/$(media))
+        && firestore.exists(/databases/(default)/documents/books/$(book));
+    }
+    function validImage() {
+      return request.resource.size > 0 && request.resource.size <= 12 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|webp|avif|gif)');
+    }
+    match /product-media/{book}/{media} {
+      allow get: if owner() || (mediaReader() && saved(book, media));
+      allow create: if owner() && id(book) && id(media) && validImage();
+      allow delete: if owner() && !saved(book, media);
+    }
+  }
+}
