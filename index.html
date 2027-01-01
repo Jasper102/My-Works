@@ -2179,12 +2179,10 @@ const CONFIG = {
   journal: 'No journal entries have been published.',
   social: [],
   ownerUid: 'xwGxp5RLPPbYdwNKgyI1oSiGPjl2',
-  mediaEndpoint: 'REPLACE_WITH_ARCHIVE_MEDIA_URL',
   firebase: {
     apiKey: 'AIzaSyCP9EOc0SPURYRstyDgAvkZXr74zYgRZKg',
     authDomain: 'my-work-9587c.firebaseapp.com',
     projectId: 'my-work-9587c',
-    storageBucket: 'my-work-9587c.firebasestorage.app',
     messagingSenderId: '447055312824',
     appId: '1:447055312824:web:acb7aec5e3f3cdcf95c14d',
     measurementId: 'G-4F7CXVQZ8W'
@@ -2218,6 +2216,7 @@ const reduced = matchMedia('(prefers-reduced-motion:reduce)');
 const ease = 'cubic-bezier(.2,.8,.2,1)';
 const P = 1400;
 const MAX_IMAGE = 12 * 1024 * 1024;
+const MAX_STORED_IMAGE = 900 * 1024;
 const MAX_PAGES = 100;
 const imageTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/gif'];
 const imageAccept = imageTypes.join(',');
@@ -2887,17 +2886,39 @@ let cleanupPending = false;
 const isOwner = () => Boolean(user && user.uid === CONFIG.ownerUid);
 const message = error => error?.message || String(error);
 
+async function prepareImage(file) {
+  if (file.size <= MAX_STORED_IMAGE) return file;
+  let bitmap;
+  try { bitmap = await createImageBitmap(file); }
+  catch { throw new Error('The browser could not open ' + file.name + '. Try exporting it as JPEG, PNG or WebP.'); }
+  try {
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Image compression is unavailable in this browser.');
+    const longEdge = Math.max(bitmap.width,bitmap.height);
+    for (const limit of [2048,1536,1152,864,648,486,324,256]) {
+      const scale = Math.min(1,limit / longEdge);
+      canvas.width = Math.max(1,Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1,Math.round(bitmap.height * scale));
+      context.drawImage(bitmap,0,0,canvas.width,canvas.height);
+      for (const quality of [.88,.72,.56]) {
+        const blob = await new Promise(resolve => canvas.toBlob(resolve,'image/webp',quality));
+        if (blob?.size && blob.size <= MAX_STORED_IMAGE) return blob;
+        if (blob?.type === 'image/png') break;
+      }
+    }
+    throw new Error(file.name + ' is too large to save. Try a smaller image.');
+  } finally { bitmap.close(); }
+}
+
 async function connectFirebase() {
   const base = 'https://www.gstatic.com/firebasejs/11.10.0/firebase-';
-  const [appSdk,authSdk,fs,storageSdk] = await Promise.all(
-    ['app','auth','firestore','storage'].map(name => import(base + name + '.js'))
+  const [appSdk,authSdk,fs] = await Promise.all(
+    ['app','auth','firestore'].map(name => import(base + name + '.js'))
   );
   const app = appSdk.initializeApp(CONFIG.firebase);
   const auth = authSdk.getAuth(app);
   const db = fs.getFirestore(app);
-  const storage = storageSdk.getStorage(app);
-  storage.maxOperationRetryTime = 15000;
-  storage.maxUploadRetryTime = 90000;
   const bookRef = id => fs.doc(db,'books',id);
   const pageRef = (book,id) => fs.doc(bookRef(book),'pages',id);
   const mediaRef = (book,path) => fs.doc(bookRef(book),'media',path.split('/').at(-1));
@@ -2908,13 +2929,6 @@ async function connectFirebase() {
   function recordCleanup(writer, paths) {
     for (let i = 0; i < paths.length; i += 202) {
       writer.set(cleanupRef(uuid()),{paths:paths.slice(i,i + 202),createdAt:fs.serverTimestamp()});
-    }
-  }
-  async function removeFile(path) {
-    try {
-      await storageSdk.deleteObject(storageSdk.ref(storage,path));
-    } catch (error) {
-      if (error.code !== 'storage/object-not-found') throw error;
     }
   }
   backend = {
@@ -2936,35 +2950,27 @@ async function connectFirebase() {
       return {...unpack(first),pages:pages.docs.map(unpack),media:media.docs.map(item => item.data().path)};
     },
     async download(path) {
-      const [,book,media] = path.split('/');
-      const url = new URL(CONFIG.mediaEndpoint);
-      url.searchParams.set('book',book);
-      url.searchParams.set('media',media);
-      const response = await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(20000)});
-      if (!response.ok) throw new Error('Product image unavailable.');
-      const blob = await response.blob();
-      if (!imageTypes.includes(blob.type) || blob.size > MAX_IMAGE) throw new Error('Invalid product image.');
-      return blob;
+      const snapshot = await fs.getDocFromServer(fs.doc(db,path));
+      const image = snapshot.data();
+      if (!image || !imageTypes.includes(image.type) || !(image.bytes instanceof fs.Bytes)) {
+        throw new Error('Product image unavailable.');
+      }
+      return new Blob([image.bytes.toUint8Array()],{type:image.type});
     },
     async stage(asset) {
-      const ref = storageSdk.ref(storage,asset.path);
-      let metadata;
-      try {
-        metadata = await storageSdk.getMetadata(ref);
-      } catch (error) {
-        if (error.code !== 'storage/object-not-found') throw error;
+      asset.encoded ||= await prepareImage(asset.file);
+      const type = asset.encoded.type;
+      const bytes = fs.Bytes.fromUint8Array(new Uint8Array(await asset.encoded.arrayBuffer()));
+      const ref = fs.doc(db,asset.path);
+      let saved = await fs.getDocFromServer(ref);
+      if (!saved.exists()) {
+        await fs.setDoc(ref,{bytes,type});
+        saved = await fs.getDocFromServer(ref);
       }
-      if (!metadata) {
-        const uploaded = await storageSdk.uploadBytes(ref,asset.file,{
-          contentType:asset.file.type,cacheControl:'private, no-store, max-age=0'
-        });
-        metadata = uploaded.metadata;
+      const image = saved.data();
+      if (image?.type !== type || !(image.bytes instanceof fs.Bytes) || !bytes.isEqual(image.bytes)) {
+        throw new Error('Firestore could not verify the complete image.');
       }
-      if (metadata.size !== asset.file.size || metadata.contentType !== asset.file.type) {
-        throw new Error('An uploaded image did not match the selected file.');
-      }
-      const blob = await storageSdk.getBlob(ref,MAX_IMAGE);
-      if (blob.size !== asset.file.size) throw new Error('Storage could not verify the complete image.');
     },
     async save(previous, book, pages, extraPaths) {
       const oldPaths = new Set(previous?.media || []);
@@ -3026,7 +3032,7 @@ async function connectFirebase() {
         const paths = job.data().paths;
         let failed = false;
         for (let index = 0; index < paths.length; index += 5) {
-          const result = await Promise.allSettled(paths.slice(index,index + 5).map(removeFile));
+          const result = await Promise.allSettled(paths.slice(index,index + 5).map(path => fs.deleteDoc(fs.doc(db,path))));
           failures += result.filter(item => item.status === 'rejected').length;
           failed ||= result.some(item => item.status === 'rejected');
         }
@@ -3227,7 +3233,7 @@ function readFields() {
   draft.coverAlt = $('edit-cover-alt').value;
 }
 function makeAsset(file) {
-  const asset = {file,path:'product-media/' + draft.id + '/' + uuid(),url:URL.createObjectURL(file)};
+  const asset = {file,path:'books/' + draft.id + '/archiveImageFiles/' + uuid(),url:URL.createObjectURL(file)};
   draft.locals.add(asset.url);
   return asset;
 }
@@ -3350,9 +3356,9 @@ async function returnToBooks() {
   setBusy(true);
   try {
     await backend.queueCleanup([...draft.staged]);
-    const touchedStorage = draft.staged.size > 0;
+    const stagedImages = draft.staged.size > 0;
     releaseDraft();
-    showManager(touchedStorage ? 'Discarded.' + await runCleanup() : '');
+    showManager(stagedImages ? 'Discarded.' + await runCleanup() : '');
     checkCleanup();
   } catch (error) {
     editorStatus('The draft could not be discarded. ' + message(error));
@@ -3385,7 +3391,7 @@ editor.addEventListener('submit', async event => {
   try {
     const newImages = [saved.cover,...saved.pages.map(page => page.asset)].filter(asset => asset.file);
     for (const [index,asset] of newImages.entries()) {
-      editorStatus('Uploading and verifying image ' + (index + 1) + ' of ' + newImages.length + '…');
+      editorStatus('Preparing and saving image ' + (index + 1) + ' of ' + newImages.length + '…');
       saved.staged.add(asset.path);
       if (!asset.verified) {
         await backend.stage(asset);
