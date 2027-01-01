@@ -4,6 +4,16 @@ service cloud.firestore {
     function owner() {
       return request.auth != null && request.auth.uid == 'xwGxp5RLPPbYdwNKgyI1oSiGPjl2';
     }
+    function clientAccess() {
+      return request.auth != null && request.auth.token.firebase.sign_in_provider == 'password'
+        && get(/databases/$(database)/documents/archiveClientAccess/$(request.auth.uid)).data.expiresAt > request.time;
+    }
+    function clientAccessWrite() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['label','createdAt','expiresAt'])
+        && text(d.label, 100) && d.label.size() > 0
+        && d.createdAt is timestamp && d.expiresAt is timestamp && d.expiresAt > request.time;
+    }
     function id(value) {
       return value.matches('[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}');
     }
@@ -12,7 +22,13 @@ service cloud.firestore {
     }
     function image(value, book) {
       return value is string && (value == '' ||
-        value.matches('product-media/' + book + '/[0-9a-f-]{36}'));
+        value.matches('books/' + book + '/archiveImageFiles/[0-9a-f-]{36}'));
+    }
+    function imageFileWrite() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['bytes','type'])
+        && d.bytes is bytes && d.bytes.size() > 0 && d.bytes.size() <= 921600
+        && d.type is string && d.type.matches('image/(jpeg|png|webp|avif|gif)');
     }
     function bookWrite(book) {
       let d = request.resource.data;
@@ -36,13 +52,16 @@ service cloud.firestore {
     function liveAfter(book) {
       return existsAfter(/databases/$(database)/documents/books/$(book));
     }
+    function registered(book, media) {
+      return exists(/databases/$(database)/documents/books/$(book)/media/$(media));
+    }
     match /books/{book} {
-      allow read: if true;
+      allow read: if owner() || clientAccess();
       allow create: if owner() && bookWrite(book) && request.resource.data.createdAt == request.time;
       allow update: if owner() && bookWrite(book) && request.resource.data.createdAt == resource.data.createdAt;
       allow delete: if owner();
       match /pages/{page} {
-        allow read: if owner() || exists(/databases/$(database)/documents/books/$(book));
+        allow read: if owner() || (clientAccess() && exists(/databases/$(database)/documents/books/$(book)));
         allow create, update: if owner() && id(page) && pageWrite(book) && liveAfter(book);
         allow delete: if owner();
       }
@@ -50,9 +69,22 @@ service cloud.firestore {
         allow read: if owner();
         allow create: if owner() && id(media) && liveAfter(book)
           && request.resource.data.keys().hasOnly(['path'])
-          && request.resource.data.path == 'product-media/' + book + '/' + media;
+          && request.resource.data.path == 'books/' + book + '/archiveImageFiles/' + media;
         allow delete: if owner();
       }
+      match /archiveImageFiles/{media} {
+        allow get: if owner() || (clientAccess() && registered(book, media) &&
+          exists(/databases/$(database)/documents/books/$(book)));
+        allow create: if owner() && id(book) && id(media) && imageFileWrite();
+        allow delete: if owner() && !registered(book, media);
+      }
+    }
+    match /archiveClientAccess/{client} {
+      allow get: if owner() || (request.auth != null && request.auth.uid == client);
+      allow list, delete: if owner();
+      allow create: if owner() && clientAccessWrite() && request.resource.data.createdAt == request.time;
+      allow update: if owner() && clientAccessWrite()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['expiresAt']);
     }
     match /mediaCleanup/{job} {
       allow read, delete: if owner();

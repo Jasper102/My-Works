@@ -2050,6 +2050,20 @@ dialog{background:var(--sheet);color:var(--ink);border:1px solid var(--cobalt);p
 dialog::backdrop{background:rgba(20,20,20,.28)}
 .portrait-notice[open]{position:fixed;inset:0;display:grid;place-items:center;margin:0;width:100%;height:100%;max-width:none;max-height:none;border:0;background:var(--paper);color:var(--cobalt);text-align:center}
 .portrait-notice h2{margin:12px 0 0;font-size:clamp(22px,4vw,34px);font-weight:600}
+.access-gate{position:fixed;inset:0;z-index:55;display:grid;place-items:safe center;overflow:auto;padding:24px;background:var(--paper)}
+.access-gate-inner{width:min(100%,380px);color:var(--cobalt)}
+.access-gate h1{margin:12px 0 22px;font-weight:600;font-size:clamp(38px,7vw,60px);line-height:1;letter-spacing:-.045em}
+.access-form{display:grid;gap:12px}
+.access-form label,.client-expiry{display:grid;gap:6px}
+.access-form input,.client-expiry input,#generated-code{width:100%;min-width:0;padding:10px;background:var(--sheet);border:1px solid #1f3fb068}
+.access-form .box,.access-gate-inner>button,#client-access .box{min-height:38px;border-color:currentColor}
+.access-gate-inner>button{margin-top:8px}
+.access-gate .status{min-height:1.5em;line-height:1.35}
+.client-tools{border-top:1px solid #1f3fb040;margin-top:18px;padding-top:14px}
+.client-tools .manager-list li{align-items:flex-start;flex-wrap:wrap}
+.client-tools .manager-list li p{margin:4px 0 8px;color:var(--muted);font-size:13px}
+.client-expiry{font-size:13px;min-width:0}
+.client-expiry input{padding:7px}
 .dialog-head,.owner-actions,.page-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .dialog-head{color:var(--cobalt);margin-bottom:14px}
 dialog h2{font-size:30px;letter-spacing:-.03em;margin:0;font-weight:600}
@@ -2099,7 +2113,7 @@ dialog button.box,.file-button{min-height:35px;color:var(--cobalt);border-color:
 </style>
 </head>
 <body>
-<div id="archive">
+<div id="archive" inert>
   <header class="bar">
     <div class="identity lbl"><a href="./" data-brand>EAGROTE</a><i></i><span>Product Archive</span></div>
     <nav class="nav lbl" aria-label="Archive">
@@ -2112,6 +2126,7 @@ dialog button.box,.file-button{min-height:35px;color:var(--cobalt);border-color:
       <p id="account" role="status"></p>
       <button type="button" class="box lbl" id="sign-in">Sign in with Google</button>
       <button type="button" class="box lbl" id="manage" hidden>Manage Books</button>
+      <button type="button" class="box lbl" id="manage-access" hidden>Client Access</button>
       <button type="button" class="box lbl" id="sign-out" hidden>Sign Out</button>
       <button type="button" class="box lbl" data-info="about">About</button>
       <button type="button" class="box lbl" data-info="journal">Journal</button>
@@ -2141,6 +2156,19 @@ dialog button.box,.file-button{min-height:35px;color:var(--cobalt);border-color:
   <section class="empty" id="empty"><h1 id="empty-title">Loading archive</h1><p id="empty-detail" role="status"></p><button type="button" class="box lbl" id="empty-new" hidden>New Book</button></section>
   <footer class="footer lbl"><span>© <span data-brand>EAGROTE</span>. All rights reserved.</span><span id="social"></span></footer>
 </div>
+<section id="access-gate" class="access-gate" aria-labelledby="access-title">
+  <div class="access-gate-inner">
+    <span class="lbl" data-brand>EAGROTE</span>
+    <h1 id="access-title">Private archive</h1>
+    <form id="access-form" class="access-form">
+      <label class="lbl" for="access-code">Client access code</label>
+      <input id="access-code" type="password" required maxlength="90" autocomplete="current-password" spellcheck="false" autocapitalize="off">
+      <button id="access-submit" class="box lbl" type="submit" disabled>Open archive</button>
+    </form>
+    <p id="access-status" class="status" role="status">Checking sign-in…</p>
+    <button id="owner-login" class="box lbl" type="button" disabled>Owner Google sign-in</button>
+  </div>
+</section>
 <div class="grain" aria-hidden="true"></div>
 <div id="cursor" class="cursor" aria-hidden="true" hidden><div class="cursor-ring"></div><div class="cursor-dot"></div><div class="cursor-label lbl">Open<br><span lang="ja">開く</span></div></div>
 <dialog id="portrait-notice" class="portrait-notice" lang="zh-Hant" aria-labelledby="portrait-notice-title">
@@ -2150,6 +2178,25 @@ dialog button.box,.file-button{min-height:35px;color:var(--cobalt);border-color:
   </div>
 </dialog>
 <dialog id="info"><div class="dialog-head"><h2 id="info-title"></h2><button type="button" class="box lbl" data-close="info">Close</button></div><p id="info-text"></p></dialog>
+<dialog id="client-access" aria-labelledby="client-access-title">
+  <div class="dialog-head"><h2 id="client-access-title">Client Access</h2><button type="button" class="box lbl" id="client-access-close">Close</button></div>
+  <form id="create-access">
+    <div class="fields">
+      <label>Client name <input id="client-name" required maxlength="100"></label>
+      <label>Expires at (your local time) <input id="client-expires" type="datetime-local" required></label>
+    </div>
+    <button type="submit" class="box lbl">Generate code</button>
+  </form>
+  <div id="generated-access" class="client-tools" hidden>
+    <label class="client-expiry">Copy this code now. It is shown once. <input id="generated-code" readonly autocomplete="off" spellcheck="false"></label>
+    <div class="owner-actions" style="margin-top:8px"><button type="button" class="box lbl" id="copy-access">Copy code</button></div>
+  </div>
+  <section class="client-tools">
+    <h3>Issued codes</h3>
+    <ul class="manager-list" id="client-list"></ul>
+  </section>
+  <p class="status owner-status" id="client-status" role="status"></p>
+</dialog>
 <dialog id="owner" aria-labelledby="owner-title">
   <div class="dialog-head"><h2 id="owner-title">Manage Books</h2><button type="button" class="box lbl" id="owner-close">Close</button></div>
   <section id="manager">
@@ -2824,11 +2871,8 @@ async function closeReader() {
   const clip = reader.animate([{clipPath:from},{clipPath:coverInset(state.cover)}],
     {duration:reduced.matches ? 1 : 850,easing:sheetEase,fill:'both'});
   await clip.finished.catch(() => {});
-  reader.hidden = true;
-  reader.getAnimations({subtree:true}).forEach(animation => animation.cancel());
-  spread.replaceChildren();
-  $('archive').inert = false;
-  view = null;
+  if (view !== state) return;
+  clearReader();
   if (state.preview && isOwner()) {
     $('owner').showModal();
     state.returnFocus?.focus({preventScroll:true});
@@ -2836,6 +2880,14 @@ async function closeReader() {
     document.body.classList.remove('native');
     (selectors.children[selected]?.firstChild || $('menu-button')).focus({preventScroll:true});
   }
+}
+function clearReader() {
+  view = null;
+  reader.hidden = true;
+  reader.getAnimations({subtree:true}).forEach(animation => animation.cancel());
+  spread.replaceChildren();
+  $('archive').inert = !accessGranted;
+  document.body.classList.remove('native');
 }
 $('reader-close').addEventListener('click',closeReader);
 $('reader-prev').addEventListener('click', () => turnPage(-1));
@@ -2880,11 +2932,40 @@ let backend;
 let user = null;
 let authReady = false;
 let authMessage = '';
+let accessGranted = false;
+let signingIn = false;
 let draft = null;
 let busy = false;
 let cleanupPending = false;
 const isOwner = () => Boolean(user && user.uid === CONFIG.ownerUid);
 const message = error => error?.message || String(error);
+const clientEmail = id => 'client-' + id + '@access.eagrote.invalid';
+const accessCodePattern = /^EAG-([a-f0-9]{24})\.(Ea9![A-Za-z0-9_-]{32})$/;
+const randomBytes = count => crypto.getRandomValues(new Uint8Array(count));
+function generateAccessCode() {
+  const id = Array.from(randomBytes(12), byte => byte.toString(16).padStart(2,'0')).join('');
+  const password = 'Ea9!' + btoa(String.fromCharCode(...randomBytes(24))).replaceAll('+','-').replaceAll('/','_');
+  return {email:clientEmail(id),password,code:'EAG-' + id + '.' + password};
+}
+function setArchiveAccess(allowed, status = '') {
+  const lostAccess = accessGranted && !allowed;
+  const moveFocus = allowed && !accessGranted && $('access-gate').contains(document.activeElement);
+  accessGranted = allowed;
+  if (lostAccess) {
+    for (const id of ['owner','client-access','info']) $(id).close();
+    clearReader();
+    closeMenu();
+    for (const pending of mediaCache.values()) pending.then(url => URL.revokeObjectURL(url), () => {});
+    mediaCache.clear();
+    shelfStatus = 'Loading archive';
+    installBooks([]);
+  }
+  $('archive').inert = !allowed || Boolean(view);
+  $('access-gate').hidden = allowed;
+  $('access-status').textContent = status;
+  if (lostAccess && !portraitNotice.open) $('access-code').focus({preventScroll:true});
+  if (moveFocus && !portraitNotice.open) $('menu-button').focus({preventScroll:true});
+}
 
 async function prepareImage(file) {
   if (file.size <= MAX_STORED_IMAGE) return file;
@@ -2924,6 +3005,7 @@ async function connectFirebase() {
   const mediaRef = (book,path) => fs.doc(bookRef(book),'media',path.split('/').at(-1));
   const cleanupRef = id => fs.doc(db,'mediaCleanup',id);
   const booksRef = fs.collection(db,'books');
+  const accessRef = client => fs.doc(db,'archiveClientAccess',client);
   const sortedPages = id => fs.query(fs.collection(bookRef(id),'pages'),fs.orderBy('position'));
   const unpack = snapshot => ({id:snapshot.id,...snapshot.data()});
   function recordCleanup(writer, paths) {
@@ -2933,8 +3015,34 @@ async function connectFirebase() {
   }
   backend = {
     signIn: () => authSdk.signInWithPopup(auth,new authSdk.GoogleAuthProvider()),
+    async signInWithCode(email,password) {
+      if (auth.currentUser) await authSdk.signOut(auth);
+      await authSdk.setPersistence(auth,authSdk.browserSessionPersistence);
+      await authSdk.signInWithEmailAndPassword(auth,email,password);
+    },
     signOut: () => authSdk.signOut(auth),
-    pages: async id => (await fs.getDocs(sortedPages(id))).docs.map(unpack),
+    pages: async id => (await fs.getDocsFromServer(sortedPages(id))).docs.map(unpack),
+    listClientAccess: async () => (await fs.getDocsFromServer(fs.query(
+      fs.collection(db,'archiveClientAccess'),fs.orderBy('createdAt','desc')
+    ))).docs.map(unpack),
+    async createClientAccess(label,expiresAt) {
+      const {email,password,code} = generateAccessCode();
+      const registrarApp = appSdk.initializeApp(CONFIG.firebase,'archive-client-' + uuid());
+      const registrar = authSdk.initializeAuth(registrarApp,{persistence:authSdk.inMemoryPersistence});
+      let client;
+      try {
+        client = (await authSdk.createUserWithEmailAndPassword(registrar,email,password)).user;
+        await fs.setDoc(accessRef(client.uid),{label,expiresAt,createdAt:fs.serverTimestamp()});
+        return code;
+      } catch (error) {
+        if (client) await authSdk.deleteUser(client).catch(() => {});
+        throw error;
+      } finally {
+        await appSdk.deleteApp(registrarApp).catch(() => {});
+      }
+    },
+    updateClientAccess: (client,expiresAt) => fs.updateDoc(accessRef(client),{expiresAt}),
+    revokeClientAccess: client => fs.deleteDoc(accessRef(client)),
     async edit(id) {
       const ref = bookRef(id);
       const first = await fs.getDocFromServer(ref);
@@ -3044,31 +3152,85 @@ async function connectFirebase() {
       return failures;
     }
   };
+  let stopAccess = null;
+  let stopCatalog = null;
+  let expiryTimer;
+  function denyAccess(reason) {
+    stopCatalog?.();
+    stopCatalog = null;
+    setArchiveAccess(false,reason);
+  }
+  function watchCatalog(uid) {
+    if (stopCatalog) return;
+    setArchiveAccess(true);
+    stopCatalog = fs.onSnapshot(fs.query(booksRef,fs.orderBy('order')), {includeMetadataChanges:true}, snapshot => {
+      if (!accessGranted || user?.uid !== uid || snapshot.metadata.fromCache) return;
+      shelfStatus = '';
+      installBooks(snapshot.docs.map(unpack));
+      if ($('owner').open && $('editor').hidden) renderManager();
+    }, () => {
+      if (user?.uid !== uid) return;
+      if (!isOwner()) denyAccess('Archive access has expired or been revoked.');
+      else {
+        shelfStatus = 'Archive unavailable';
+        installBooks([]);
+      }
+    });
+  }
   authSdk.onAuthStateChanged(auth, accountUser => {
+    if (user?.uid !== accountUser?.uid) denyAccess(accountUser ? 'Checking archive access…' : '');
+    stopAccess?.();
+    stopAccess = null;
+    clearTimeout(expiryTimer);
     user = accountUser;
     authReady = true;
     authMessage = '';
     refreshAccount();
-    if (!isOwner() && $('owner').open) $('owner').close();
+    if (isOwner()) {
+      watchCatalog(user.uid);
+      return;
+    }
+    if (!accountUser) {
+      $('access-status').textContent = '';
+      return;
+    }
+    const uid = accountUser.uid;
+    if (!accountUser.providerData.some(provider => provider.providerId === 'password')) {
+      denyAccess('Enter a client access code to open the archive.');
+      return;
+    }
+    stopAccess = fs.onSnapshot(accessRef(uid),{includeMetadataChanges:true},snapshot => {
+      if (user?.uid !== uid || snapshot.metadata.fromCache) return;
+      clearTimeout(expiryTimer);
+      const deadline = snapshot.data()?.expiresAt?.toMillis() || 0;
+      if (!deadline) {
+        denyAccess('This access code has been revoked or is unavailable.');
+        return;
+      }
+      const checkExpiry = () => {
+        if (user?.uid !== uid) return;
+        const remaining = deadline - Date.now();
+        if (remaining <= 0) denyAccess('This access code has expired.');
+        else expiryTimer = setTimeout(checkExpiry,Math.min(remaining,2147483647));
+      };
+      if (deadline > Date.now()) watchCatalog(uid);
+      checkExpiry();
+    }, () => {
+      if (user?.uid === uid) denyAccess('Archive access could not be verified.');
+    });
   }, error => {
     authMessage = message(error);
     refreshAccount();
-  });
-  fs.onSnapshot(fs.query(booksRef,fs.orderBy('order')), snapshot => {
-    shelfStatus = '';
-    installBooks(snapshot.docs.map(unpack));
-    if ($('owner').open && $('editor').hidden) renderManager();
-  }, () => {
-    shelfStatus = 'Archive unavailable';
-    if (!books.length) installBooks([]);
+    denyAccess('Sign-in is unavailable. Please try again.');
   });
 }
 function refreshAccount() {
   $('sign-in').hidden = Boolean(user);
-  $('sign-in').disabled = !authReady;
+  for (const id of ['sign-in','owner-login','access-submit']) $(id).disabled = !authReady || signingIn;
   $('sign-out').hidden = !user;
   $('manage').hidden = !isOwner();
-  $('account').textContent = authMessage || (user ? (isOwner() ? 'Signed in as archive owner.' : 'Signed in with visitor access.') :
+  $('manage-access').hidden = !isOwner();
+  $('account').textContent = authMessage || (user ? (isOwner() ? 'Signed in as archive owner.' : 'Signed in with client access.') :
     (authReady ? 'Sign in to manage the archive.' : 'Sign-in is unavailable.'));
   setEmpty();
 }
@@ -3086,13 +3248,43 @@ $('menu-button').addEventListener('click', () => {
 document.addEventListener('pointerdown', event => {
   if (!event.target.closest('#menu,#menu-button')) closeMenu();
 });
-$('sign-in').addEventListener('click', async () => {
-  $('sign-in').disabled = true;
+async function signInOwner() {
+  if (!authReady || signingIn) return;
+  signingIn = true;
+  refreshAccount();
   try { await backend.signIn(); }
   catch (error) {
     authMessage = message(error);
+    $('access-status').textContent = authMessage;
+  } finally {
+    signingIn = false;
     refreshAccount();
-  } finally { $('sign-in').disabled = !authReady; }
+  }
+}
+$('sign-in').addEventListener('click',signInOwner);
+$('owner-login').addEventListener('click',signInOwner);
+$('access-form').addEventListener('submit',async event => {
+  event.preventDefault();
+  if (!authReady || signingIn) return;
+  const match = accessCodePattern.exec($('access-code').value.trim());
+  if (!match) {
+    $('access-status').textContent = 'Enter the complete access code from the archive owner.';
+    return;
+  }
+  signingIn = true;
+  refreshAccount();
+  $('access-status').textContent = 'Checking archive access…';
+  try {
+    await backend.signInWithCode(clientEmail(match[1]),match[2]);
+    $('access-code').value = '';
+  } catch (error) {
+    $('access-status').textContent = error.code === 'auth/operation-not-allowed'
+      ? 'Client code sign-in is unavailable. Contact the archive owner.'
+      : 'This access code could not be accepted.';
+  } finally {
+    signingIn = false;
+    refreshAccount();
+  }
 });
 $('sign-out').addEventListener('click', async () => {
   try { await backend.signOut(); }
@@ -3114,6 +3306,142 @@ document.querySelectorAll('[data-info]').forEach(button =>
 document.querySelectorAll('[data-close]').forEach(button =>
   button.addEventListener('click', () => $(button.dataset.close).close()));
 $('info').addEventListener('close', () => document.body.classList.remove('native'));
+
+const clientDialog = $('client-access');
+const clientForm = $('create-access');
+let clientBusy = false;
+const clientStatus = value => { $('client-status').textContent = value; };
+const clientDateFormat = new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'});
+function localDateValue(date) {
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0,16);
+}
+function expirationFrom(input) {
+  const date = new Date(input.value);
+  if (!(date.getTime() > Date.now())) throw new Error('Choose an expiration date and time in the future.');
+  return date;
+}
+function clearGeneratedCode() {
+  $('generated-code').value = '';
+  $('generated-access').hidden = true;
+}
+function setClientBusy(value) {
+  clientBusy = value;
+  for (const element of clientDialog.querySelectorAll('button,input:not([readonly])')) element.disabled = value;
+}
+function renderClientAccess(entries) {
+  const list = $('client-list');
+  list.replaceChildren();
+  if (!entries.length) list.append(make('li','','No client codes issued yet.'));
+  for (const entry of entries) {
+    const item = make('li');
+    const summary = make('div');
+    const expiry = entry.expiresAt.toDate();
+    summary.append(make('strong','',entry.label),
+      make('p','',(expiry <= new Date() ? 'Expired ' : 'Expires ') + clientDateFormat.format(expiry)));
+    const controls = make('div','owner-actions');
+    const dateLabel = make('label','client-expiry','Expiration');
+    const date = make('input');
+    date.type = 'datetime-local';
+    date.value = localDateValue(expiry);
+    date.setAttribute('aria-label','Expiration for ' + entry.label);
+    dateLabel.append(date);
+    const update = action('Save expiration',() => updateClientExpiration(entry,date));
+    update.setAttribute('aria-label','Save expiration for ' + entry.label);
+    const revoke = action('Revoke',() => revokeClientCode(entry));
+    revoke.setAttribute('aria-label','Revoke code for ' + entry.label);
+    controls.append(dateLabel,update,revoke);
+    item.append(summary,controls);
+    list.append(item);
+  }
+  setClientBusy(clientBusy);
+}
+async function refreshClientAccess() {
+  try {
+    const entries = await backend.listClientAccess();
+    if (clientDialog.open && isOwner()) renderClientAccess(entries);
+  } catch (error) {
+    if (clientDialog.open) clientStatus('Could not load client codes. ' + message(error));
+  }
+}
+function openClientManager() {
+  if (!isOwner() || clientDialog.open) return;
+  closeMenu();
+  clearGeneratedCode();
+  clientStatus('');
+  const expiry = new Date();
+  expiry.setDate(expiry.getDate() + 7);
+  $('client-expires').value = localDateValue(expiry);
+  $('client-list').replaceChildren(make('li','','Loading client codes…'));
+  document.body.classList.add('native');
+  clientDialog.showModal();
+  refreshClientAccess();
+}
+async function updateClientExpiration(entry,input) {
+  if (clientBusy || !isOwner()) return;
+  try {
+    const expiresAt = expirationFrom(input);
+    setClientBusy(true);
+    await backend.updateClientAccess(entry.id,expiresAt);
+    clientStatus('Expiration updated.');
+    await refreshClientAccess();
+  } catch (error) { clientStatus(message(error)); }
+  finally { setClientBusy(false); }
+}
+async function revokeClientCode(entry) {
+  if (clientBusy || !isOwner() || !confirm('Revoke the access code for ' + entry.label + '?')) return;
+  setClientBusy(true);
+  try {
+    await backend.revokeClientAccess(entry.id);
+    clearGeneratedCode();
+    clientStatus('Code revoked.');
+    await refreshClientAccess();
+  } catch (error) { clientStatus(message(error)); }
+  finally { setClientBusy(false); }
+}
+$('manage-access').addEventListener('click',openClientManager);
+$('client-access-close').addEventListener('click',() => { if (!clientBusy) clientDialog.close(); });
+clientDialog.addEventListener('cancel',event => { if (clientBusy) event.preventDefault(); });
+clientDialog.addEventListener('close',() => {
+  clearGeneratedCode();
+  clientForm.reset();
+  document.body.classList.remove('native');
+});
+clientForm.addEventListener('submit',async event => {
+  event.preventDefault();
+  if (clientBusy || !isOwner()) return;
+  const label = $('client-name').value.trim();
+  if (!label) {
+    clientStatus('Enter a client name.');
+    $('client-name').focus();
+    return;
+  }
+  try {
+    const expiresAt = expirationFrom($('client-expires'));
+    clearGeneratedCode();
+    setClientBusy(true);
+    clientStatus('Generating access code…');
+    const code = await backend.createClientAccess(label,expiresAt);
+    if (isOwner() && clientDialog.open) {
+      $('generated-code').value = code;
+      $('generated-access').hidden = false;
+      $('client-name').value = '';
+      clientStatus('Code ready to share.');
+      await refreshClientAccess();
+    }
+  } catch (error) {
+    clientStatus(error.code === 'auth/operation-not-allowed' ? 'Enable Email/Password in Firebase Authentication first.' : message(error));
+  } finally { setClientBusy(false); }
+});
+$('copy-access').addEventListener('click',async () => {
+  const field = $('generated-code');
+  try {
+    await navigator.clipboard.writeText(field.value);
+    clientStatus('Code copied.');
+  } catch {
+    field.select();
+    clientStatus('Copy the selected code.');
+  }
+});
 
 
 const ownerDialog = $('owner');
@@ -3464,12 +3792,14 @@ requestAnimationFrame(tick);
 if (CONFIG.firebase.apiKey.startsWith('REPLACE_')) {
   shelfStatus = '';
   authMessage = 'Firebase setup is required for Google sign-in.';
+  $('access-status').textContent = authMessage;
   installBooks([]);
   refreshAccount();
 } else {
   connectFirebase().catch(() => {
     shelfStatus = 'Archive unavailable';
     authMessage = 'Firebase could not be reached.';
+    $('access-status').textContent = authMessage;
     installBooks([]);
     refreshAccount();
   });
