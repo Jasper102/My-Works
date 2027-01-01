@@ -1981,6 +1981,9 @@ a{color:inherit}
 .sp strong{writing-mode:vertical-rl;font-weight:600;font-size:clamp(12px,calc(var(--H)*.058),28px);line-height:1;max-height:75%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sp span{writing-mode:vertical-rl;transform:rotate(180deg);max-height:22%;overflow:hidden}
 .cv{width:var(--depth);left:calc(var(--depth)/-2);transform:rotateY(90deg) translateZ(calc(var(--ws)/2));box-shadow:0 34px 60px -30px rgba(20,16,10,.6)}
+.book-placeholder{pointer-events:none}
+.book-placeholder .sp{--spine:#D9D8D4;--spine-ink:#A1A19B}
+.book-placeholder .cv{background:#DFDEDA;box-shadow:none}
 .paper-cover{display:grid;align-content:center;gap:12px;padding:10%;background:var(--sheet);color:var(--cobalt);overflow:hidden}
 .paper-cover::before{content:"";position:absolute;inset:4%;border:1px solid currentColor;opacity:.34;pointer-events:none}
 .paper-cover strong{font-weight:600;font-size:clamp(14px,calc(var(--H)*.061),29px);line-height:1.05;overflow-wrap:anywhere}
@@ -2003,7 +2006,7 @@ a{color:inherit}
 .tick.first b{transform:none}.tick.last b{transform:translateX(-100%)}
 .ruler-dot{position:absolute;top:12.5px;width:9px;height:9px;transform:translate(-50%,-50%);border-radius:50%;background:currentColor;pointer-events:none}
 .footer{z-index:12;bottom:24px;pointer-events:none}.footer a{pointer-events:auto}
-.empty{position:fixed;left:50%;top:var(--cy);width:min(70vw,390px);transform:translate(-50%,-50%);z-index:12;text-align:center;color:var(--cobalt)}
+.empty{position:fixed;left:50%;top:calc(var(--cy) + var(--H)/2 + 4.2vh);width:min(84vw,460px);transform:translateX(-50%);z-index:12;text-align:center;color:var(--cobalt)}
 .empty h1{margin:0;font-size:clamp(32px,5vw,62px);font-weight:600;letter-spacing:-.045em;line-height:1}
 .empty p{color:var(--muted);font:18px/1.35 var(--serif);margin:14px 0}
 .empty .box{border-color:currentColor;min-height:36px}
@@ -2206,7 +2209,6 @@ const action = (name, callback, className = 'box lbl') => {
   button.addEventListener('click', callback);
   return button;
 };
-const mod = (n, base) => ((n % base) + base) % base;
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const mix = (from, to, speed, dt) => from + (to - from) * (1 - Math.exp(-speed * dt));
 const smooth = n => n * n * (3 - 2 * n);
@@ -2215,6 +2217,7 @@ const fine = matchMedia('(pointer:fine) and (min-width:768px)');
 const reduced = matchMedia('(prefers-reduced-motion:reduce)');
 const ease = 'cubic-bezier(.2,.8,.2,1)';
 const P = 1400;
+const EMPTY_SLOTS_PER_END = 14;
 const MAX_IMAGE = 12 * 1024 * 1024;
 const MAX_STORED_IMAGE = 900 * 1024;
 const MAX_PAGES = 100;
@@ -2232,13 +2235,12 @@ for (const {label, url} of CONFIG.social) {
 
 let books = [];
 let shelfStatus = 'Loading archive';
-let copies = [];
-let copyCount = 0;
+let bookSlots = [];
+let shelfSlots = [];
 let s = 0;
 let T = 0;
 let selected = -1;
 let dot = .5;
-let lastRawDot = .5;
 let size = { W: innerWidth, H: 0 };
 let XS = [];
 let view = null;
@@ -2263,14 +2265,17 @@ function installBooks(next) {
   const previous = books[selected]?.id;
   books = next;
   const index = books.findIndex(book => book.id === previous);
+  clearTimeout(wheelTimer);
+  drag = null;
+  s = T = Math.max(0, index);
   selected = -1;
   preloaded = '';
-  copyCount = 0;
   const empty = books.length === 0;
-  for (const id of ['shelf','floor','caption','arrows','ruler','open-book']) $(id).hidden = empty;
+  $('shelf').hidden = $('floor').hidden = false;
+  for (const id of ['caption','arrows','ruler','open-book']) $(id).hidden = empty;
   $('empty').hidden = !empty;
   setEmpty();
-  for (const id of ['shelf-prev','shelf-next']) $(id).disabled = books.length < 2;
+  updateShelfArrows();
   selectors.replaceChildren();
   $('ticks').replaceChildren();
   books.forEach((book, i) => {
@@ -2292,17 +2297,22 @@ function installBooks(next) {
     }
     $('ticks').append(tick);
   });
-  measure(index < 0 ? 0 : index);
+  bookSlots = books.map(makeBook);
+  const leading = Array.from({length:EMPTY_SLOTS_PER_END}, (_, i) => makePlaceholder(i - EMPTY_SLOTS_PER_END));
+  const trailing = Array.from({length:EMPTY_SLOTS_PER_END}, (_, i) => makePlaceholder(Math.max(1, books.length) + i));
+  shelfSlots = [...leading, ...(empty ? [makePlaceholder(0)] : bookSlots), ...trailing];
+  stage.replaceChildren(...shelfSlots.map(slot => slot.element));
+  measure();
   if (!empty) {
-    selectCaption(Math.max(0, index), 0);
-    dot = lastRawDot = position(selected);
+    selectCaption(s, 0);
+    dot = position(selected);
     $('ruler-dot').style.left = percent(dot);
-    drawShelf(0);
   }
+  drawShelf(0);
 }
 const percent = value => value * 100 + '%';
 const position = index => books.length < 2 ? .5 : index / (books.length - 1);
-function measure(initialIndex) {
+function measure() {
   const H = $('probe').getBoundingClientRect().height;
   const ws = H * 142 / 840;
   const depth = H * 474 / 900;
@@ -2314,28 +2324,13 @@ function measure(initialIndex) {
   root.setProperty('--ws', ws + 'px');
   XS = [0];
   for (let u = 2; u <= U * 3 + 2; u += 2) XS.push(XS.at(-1) + 2 * scaleAt(u));
-  const count = books.length;
-  if (count === 0) {
-    copies = [];
-    stage.replaceChildren();
-    return;
-  }
-  const visibleRadius = U * 1.95 / (ws + gap);
-  const required = 2 * (Math.ceil(visibleRadius) + 2) + 1;
-  const nextCount = count === 1 ? 1 : Math.max(3, 2 * Math.ceil((required / count - 1) / 2) + 1);
-  if (nextCount !== copyCount) {
-    const shift = count * (Math.floor(nextCount / 2) - Math.floor(copyCount / 2));
-    if (initialIndex === undefined) {
-      s += shift;
-      T += shift;
-      if (drag) drag.startTarget += shift;
-    } else {
-      s = T = count * Math.floor(nextCount / 2) + initialIndex;
-    }
-    copyCount = nextCount;
-    copies = Array.from({length: count * copyCount}, (_, i) => makeBook(books[i % count], i));
-    stage.replaceChildren(...copies.map(copy => copy.element));
-  }
+}
+function makePlaceholder(index) {
+  const element = make('div', 'book book-placeholder');
+  const spine = make('div', 'face sp');
+  const cover = make('div', 'face cv');
+  element.append(spine, cover);
+  return { index, element, spine, cover, lift: 0 };
 }
 function makeBook(book, index) {
   const element = make('div', 'book');
@@ -2352,7 +2347,7 @@ function makeBook(book, index) {
   photo.hidden = true;
   cover.append(photo);
   element.append(spine, cover);
-  return { element, spine, cover, photo, lift: 0, book, loaded: false };
+  return { index, element, spine, cover, photo, lift: 0, book, loaded: false };
 }
 function paperContent(node, book) {
   node.append(make('span', 'lbl', CONFIG.brand), make('strong', '', book.title));
@@ -2369,38 +2364,36 @@ function screenX(u) {
   return Math.sign(u) * (XS[lower] + (XS[lower + 1] - XS[lower]) * (index - lower));
 }
 function drawShelf(dt) {
-  if (!books.length) return;
-  const M = copies.length;
   const {W,H,depth,U,cy} = size;
   const settled = Math.abs(T - s) < .3;
-  const onCover = !view && pointer.active && settled && Math.abs(pointer.x - W / 2) <= .55 * depth && Math.abs(pointer.y - cy) <= .55 * H;
-  const desiredY = !pointer.active || view ? 0 : onCover ? (pointer.x - W / 2) / (.55 * depth) * 8 : (pointer.x - W / 2) / W * 4;
+  const onCover = books.length > 0 && !view && pointer.active && settled && Math.abs(pointer.x - W / 2) <= .55 * depth && Math.abs(pointer.y - cy) <= .55 * H;
+  const desiredY = !books.length || !pointer.active || view ? 0 : onCover ? (pointer.x - W / 2) / (.55 * depth) * 8 : (pointer.x - W / 2) / W * 4;
   const desiredX = onCover ? -(pointer.y - cy) / (H / 2) * 5 : 0;
   tiltY = reduced.matches ? 0 : mix(tiltY, desiredY, 7, dt);
   tiltX = reduced.matches ? 0 : mix(tiltX, desiredX, 7, dt);
-  copies.forEach((copy, i) => {
-    const r = M === 1 ? 0 : mod(i - s + M / 2, M) - M / 2;
+  shelfSlots.forEach(slot => {
+    const r = slot.index - s;
     const u = arc(r);
     const visible = Math.abs(u) <= U * 1.95;
-    if (copy.element.hidden === visible) copy.element.hidden = !visible;
+    if (slot.element.hidden === visible) slot.element.hidden = !visible;
     if (!visible) return;
     const o = smooth(Math.max(0, 1 - Math.abs(r)));
     const sc = scaleAt(u);
     const k = 1 / sc;
-    const hovering = !drag && !view && pointer.active && pointer.hit === i && Math.abs(r) > .5 ? 1 : 0;
-    copy.lift = reduced.matches ? hovering : mix(copy.lift, hovering, 12, dt);
+    const hovering = slot.book && !drag && !view && pointer.active && pointer.hit === slot.index && Math.abs(r) > .5 ? 1 : 0;
+    slot.lift = reduced.matches ? hovering : mix(slot.lift, hovering, 12, dt);
     const z = P * (1 - k) + o * H * .1;
     const x = screenX(u) * k;
-    const y = (H * .5 * (1 - sc) * .42 + o * H * .012 - copy.lift * H * .05) * k;
+    const y = (H * .5 * (1 - sc) * .42 + o * H * .012 - slot.lift * H * .05) * k;
     const ry = Math.sign(u) * Math.min(1, Math.abs(u) / U) * 26 * (1 - o) - 90 * o + tiltY * o;
-    copy.element.style.transform = `translate3d(${x}px,${y}px,${z}px) rotateX(${tiltX * o}deg) rotateY(${ry}deg)`;
-    copy.element.style.zIndex = Math.round(3000 + z);
-    copy.spine.style.setProperty('--shade', Math.min(.6, o * .55 + (1 - sc) * .32));
-    copy.cover.style.setProperty('--shade', (1 - o) * .82);
-    if (Math.abs(r) < 1.4 && !copy.loaded && copy.book.coverPath) {
-      copy.loaded = true;
-      displayImage(copy.photo, {path:copy.book.coverPath}).then(ok => {
-        if (!ok) setTimeout(() => { copy.loaded = false; }, 8000);
+    slot.element.style.transform = `translate3d(${x}px,${y}px,${z}px) rotateX(${tiltX * o}deg) rotateY(${ry}deg)`;
+    slot.element.style.zIndex = Math.round(3000 + z);
+    slot.spine.style.setProperty('--shade', slot.book ? Math.min(.6, o * .55 + (1 - sc) * .32) : (1 - sc) * .08);
+    slot.cover.style.setProperty('--shade', (1 - o) * (slot.book ? .82 : .14));
+    if (Math.abs(r) < 1.4 && !slot.loaded && slot.book?.coverPath) {
+      slot.loaded = true;
+      displayImage(slot.photo, {path:slot.book.coverPath}).then(ok => {
+        if (!ok) setTimeout(() => { slot.loaded = false; }, 8000);
       });
     }
   });
@@ -2443,41 +2436,29 @@ function selectCaption(index, direction) {
   if (focused) selectors.children[index].firstChild.focus({preventScroll:true});
   if (preloaded === book.id) return;
   preloaded = book.id;
-  const paths = [0, 1, -1].map(offset => books[mod(index + offset, books.length)].coverPath).filter(Boolean);
+  const paths = [0, 1, -1].map(offset => books[index + offset]?.coverPath).filter(Boolean);
   for (const path of new Set(paths)) mediaURL(path).catch(() => {});
 }
 function tick(time) {
   const dt = Math.min(.05, (time - (previousFrame || time)) / 1000);
   previousFrame = time;
   if (books.length) {
-    const M = copies.length;
-    if (M > 1 && Math.abs(s) > 4 * M) {
-      const shift = Math.trunc(s / M) * M;
-      s -= shift;
-      T -= shift;
-      if (drag) drag.startTarget -= shift;
-    }
     s = reduced.matches || Math.abs(T - s) < .0001 ? T : mix(s, T, drag?.moved ? 18 : 5.2, dt);
-    const next = mod(Math.round(s), books.length);
+    const next = Math.round(s);
     const direction = Math.sign(T - s) || Math.sign(next - selected);
     selectCaption(next, direction);
-    drawShelf(dt);
     if (books.length > 1) {
-      const floor = Math.floor(s);
-      const a = mod(floor, books.length);
-      const b = mod(floor + 1, books.length);
-      const fraction = s - floor;
-      const raw = a === books.length - 1 ? position(fraction < .5 ? a : b) : position(a + fraction);
-      const jumped = a === books.length - 1 && Math.abs(lastRawDot - raw) > .4;
-      dot = jumped || reduced.matches ? raw : mix(dot, raw, 14, dt);
-      lastRawDot = raw;
+      const raw = position(s);
+      dot = reduced.matches ? raw : mix(dot, raw, 14, dt);
       $('ruler-dot').style.left = percent(dot);
     }
   }
+  if (books.length) drawShelf(dt);
   if (pointer.active && fine.matches && !view && !document.querySelector('dialog[open]')) {
     const cursor = $('cursor');
     const target = document.elementFromPoint(pointer.x, pointer.y);
-    pointer.hit = target?.closest('.book') ? Number(target.closest('.book').dataset.index) : null;
+    const book = target?.closest('.book[data-index]');
+    pointer.hit = book ? Number(book.dataset.index) : null;
     const onCover = Math.abs(pointer.x - size.W / 2) <= .55 * size.depth && Math.abs(pointer.y - size.cy) <= .55 * size.H && Math.abs(T - s) < .3;
     const button = target?.closest('button,a,.ruler');
     cursor.className = 'cursor' + (button ? ' btn' : onCover && books.length ? ' open' : pointer.hit !== null ? ' spine' : '');
@@ -2493,31 +2474,37 @@ function tick(time) {
   }
   requestAnimationFrame(tick);
 }
+function updateShelfArrows() {
+  $('shelf-prev').disabled = Math.round(T) <= 0;
+  $('shelf-next').disabled = Math.round(T) >= books.length - 1;
+}
+function setShelfTarget(value) {
+  T = clamp(value, 0, Math.max(0, books.length - 1));
+  updateShelfArrows();
+}
 function step(direction) {
   if (books.length < 2 || view) return;
   clearTimeout(wheelTimer);
-  T = Math.round(T) + direction;
+  setShelfTarget(Math.round(T) + direction);
 }
 function moveToBook(index) {
-  const n = books.length;
-  if (n < 2 || view) return;
+  if (books.length < 2 || view) return;
   clearTimeout(wheelTimer);
-  const from = Math.round(s);
-  let distance = mod(index - from, n);
-  if (distance > n / 2) distance -= n;
-  T = from + distance;
+  setShelfTarget(index);
 }
 function openSelected() {
   if (selected < 0 || !books.length || view) return;
   clearTimeout(wheelTimer);
-  s = T = Math.round(s);
+  s = selected;
+  setShelfTarget(s);
   tiltX = tiltY = 0;
   drawShelf(0);
-  const cover = copies[mod(s, copies.length)].cover;
+  const cover = bookSlots[selected].cover;
   openReader(books[selected], cover, false);
 }
 window.addEventListener('resize', () => {
   measure();
+  if (!books.length) drawShelf(0);
   if (view && !view.closing && view.onePage !== mobile.matches) {
     view.onePage = mobile.matches;
     if (!view.onePage && view.start >= 0) view.start -= view.start % 2;
@@ -2550,7 +2537,7 @@ shelf.addEventListener('pointermove', event => {
   }
   if (drag.moved) {
     event.preventDefault();
-    T = drag.startTarget - dx / (size.ws + size.gap);
+    setShelfTarget(drag.startTarget - dx / (size.ws + size.gap));
   }
 });
 window.addEventListener('pointerup', endDrag);
@@ -2559,23 +2546,18 @@ function endDrag(event) {
   if (drag?.id !== event.pointerId) return;
   if (drag.moved) {
     ignoreClick = true;
-    T = Math.round(T);
+    setShelfTarget(Math.round(T));
     setTimeout(() => { ignoreClick = false; }, 0);
   }
   drag = null;
 }
 shelf.addEventListener('click', event => {
   if (ignoreClick || view) return;
-  const target = event.target.closest('.book');
+  const target = event.target.closest('.book[data-index]');
   if (!target) return;
   const index = Number(target.dataset.index);
-  const nearest = mod(Math.round(s), copies.length);
-  if (index === nearest) openSelected();
-  else {
-    clearTimeout(wheelTimer);
-    T = s + mod(index - s + copies.length / 2, copies.length) - copies.length / 2;
-    T = Math.round(T);
-  }
+  if (index === selected) openSelected();
+  else moveToBook(index);
 });
 window.addEventListener('wheel', event => {
   if (view || books.length < 2 || document.querySelector('dialog[open]') || event.target.closest('#menu')) return;
@@ -2583,9 +2565,9 @@ window.addEventListener('wheel', event => {
   if (!delta || event.ctrlKey) return;
   event.preventDefault();
   const units = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? innerHeight : 1;
-  T += delta * units / (size.ws + size.gap) * .5;
+  setShelfTarget(T + delta * units / (size.ws + size.gap) * .5);
   clearTimeout(wheelTimer);
-  wheelTimer = setTimeout(() => { T = Math.round(T); }, 160);
+  wheelTimer = setTimeout(() => setShelfTarget(Math.round(T)), 160);
 }, {passive:false});
 $('ruler').addEventListener('click', event => {
   const rect = $('ruler').getBoundingClientRect();
