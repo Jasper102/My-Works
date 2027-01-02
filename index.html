@@ -1957,33 +1957,14 @@ a{color:inherit}
 .grain{position:fixed;inset:0;z-index:40;pointer-events:none;mix-blend-mode:multiply;opacity:.6;background:top left/220px 220px var(--paper-grain)}
 .bar,.footer{position:fixed;left:var(--margin);right:var(--margin);display:flex;align-items:center;justify-content:space-between;color:var(--cobalt)}
 .bar{height:76px;top:0;z-index:30}
-.sky-birds{position:fixed;inset:0;z-index:11;overflow:hidden;pointer-events:none;color:var(--cobalt)}
-.flying-bird{position:absolute;left:0;top:0;width:26px;height:12px;opacity:.67;transform-origin:13px 8px;transform:translate3d(-48px,-48px,0)}
-.flying-bird:nth-child(1){--wing-speed:.67s}
-.flying-bird:nth-child(2){--wing-speed:.82s;opacity:.53}
-.flying-bird:nth-child(3){--wing-speed:.74s;opacity:.58}
-.flying-bird::before{content:"";position:absolute;left:10px;top:5px;width:10px;height:4px;background:currentColor;clip-path:polygon(0 64%,40% 23%,68% 14%,77% 0,100% 33%,72% 54%,49% 100%,17% 90%)}
-.bird-wing{position:absolute;right:50%;top:3px;width:13px;height:7px;background:currentColor;clip-path:polygon(0 0,38% 10%,68% 34%,100% 69%,94% 95%,65% 60%,32% 36%);transform-origin:right 65%;--raised:32deg;--lowered:-29deg;animation:bird-flap var(--wing-speed) ease-in-out infinite}
-.bird-wing+.bird-wing{right:auto;left:50%;clip-path:polygon(100% 0,62% 10%,32% 34%,0 69%,6% 95%,35% 60%,68% 36%);transform-origin:left 65%;--raised:-32deg;--lowered:29deg}
-.flying-bird.perched .bird-wing{animation:none;transform:rotate(var(--lowered)) scale(.68,.6)}
-.flying-bird.perched::before{transform-origin:35% 80%;animation:bird-preen-head 2.6s ease-in-out infinite}
-.flying-bird.perched .bird-wing+.bird-wing{animation:bird-preen-wing 2.6s ease-in-out infinite}
-.flying-bird.perched::after{content:"";position:absolute;left:13px;top:7px;width:3px;height:2px;border-left:1px solid currentColor;border-right:1px solid currentColor}
-@keyframes bird-flap{
- 0%,100%{transform:rotate(var(--raised)) scaleY(1.06)}
- 45%{transform:rotate(var(--lowered)) scaleY(.64)}
- 72%{transform:rotate(0deg) scaleY(.86)}
-}
-@keyframes bird-preen-head{
- 0%,14%,74%,100%{transform:none}
- 31%,49%,65%{transform:translate(-1px,1px) rotate(41deg)}
- 40%,57%{transform:translate(-.5px,.6px) rotate(25deg)}
-}
-@keyframes bird-preen-wing{
- 0%,14%,78%,100%{transform:rotate(var(--lowered)) scale(.68,.6)}
- 31%,49%,65%{transform:rotate(53deg) scale(.8,.75)}
- 40%,57%{transform:rotate(45deg) scale(.75,.69)}
-}
+.sky-birds{position:fixed;inset:0;z-index:11;overflow:hidden;pointer-events:none}
+.flying-bird{position:absolute;left:0;top:0;width:60px;height:48px;transform-origin:36px 40px;transform:translate3d(-64px,-64px,0)}
+/* Sprite rows are landing, flying, and preening. Each row contains nine frames. */
+.flying-bird::before{content:"";position:absolute;inset:0;background:url("./bird-sprites.png") no-repeat 0 var(--bird-row,-48px)/540px 144px;image-rendering:pixelated;animation:bird-frames 1.26s steps(9,end) infinite}
+.flying-bird.landing::before{--bird-row:0px;animation:bird-land 1.12s steps(8,end) both}
+.flying-bird.perched::before{--bird-row:-96px}
+@keyframes bird-frames{to{background-position-x:-540px}}
+@keyframes bird-land{to{background-position-x:-480px}}
 .identity,.nav{display:flex;align-items:center}
 .identity{gap:16px;white-space:nowrap}
 .identity a{text-decoration:none}
@@ -2155,13 +2136,14 @@ dialog button.box,.file-button{min-height:35px;color:var(--cobalt);border-color:
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:1ms!important}.sky-birds{display:none}}
 </style>
+<link rel="preload" as="image" href="./bird-sprites.png">
 </head>
 <body>
 <div id="archive" inert>
   <div class="sky-birds" aria-hidden="true">
-    <span class="flying-bird"><i class="bird-wing"></i><i class="bird-wing"></i></span>
-    <span class="flying-bird"><i class="bird-wing"></i><i class="bird-wing"></i></span>
-    <span class="flying-bird"><i class="bird-wing"></i><i class="bird-wing"></i></span>
+    <span class="flying-bird"></span>
+    <span class="flying-bird"></span>
+    <span class="flying-bird"></span>
   </div>
   <header class="bar">
     <div class="identity lbl"><a href="./" data-brand>EAGROTE</a><i></i><span>Product Archive</span></div>
@@ -2525,6 +2507,7 @@ const flock = Array.from(document.querySelectorAll('.flying-bird'),(element,inde
   element,scale:[.78,.58,.66][index],running:false
 }));
 const birdRange = (min,max) => min + (max - min) * Math.random();
+const birdEdge = right => right ? innerWidth + 48 : -64;
 const skyTop = () => (mobile.matches ? 60 : 76) + 7;
 const skyY = () => skyTop() + birdRange(4,Math.min(64,innerHeight * .12));
 const perchFace = slot => Math.abs(slot.index - s) < .5 ? slot.cover : slot.spine;
@@ -2533,18 +2516,19 @@ function perchPoint(slot) {
   const rect = perchFace(slot).getBoundingClientRect();
   const center = (rect.left + rect.right) / 2;
   if (center < 22 || center > innerWidth - 22 || rect.width < 12 || rect.top < skyTop() + 16) return null;
-  return {x:center - 13,y:rect.top - 8};
+  return {x:center - 36,y:rect.top - 40};
 }
 function birdTransform(bird,point,angle = 0) {
   return `translate3d(${point.x}px,${point.y}px,0) rotate(${angle}deg) scale(${bird.direction * bird.scale},${bird.scale})`;
 }
 function resetBird(bird) {
   clearTimeout(bird.timer);
+  clearTimeout(bird.landingTimer);
   bird.flight?.cancel();
   bird.flight = null;
   bird.point = null;
   bird.slot = null;
-  bird.element.classList.remove('perched');
+  bird.element.classList.remove('landing','perched');
   bird.element.style.transform = '';
 }
 function choosePerch() {
@@ -2580,17 +2564,22 @@ function birdFlight(bird,from,to,slot = null,fleeing = false) {
   const easing = fleeing ? 'cubic-bezier(.33,.16,.63,.86)' : slot ? 'cubic-bezier(.38,.18,.68,1)' : 'linear';
   const animation = bird.element.animate(frames,{duration,easing,fill:'both'});
   bird.flight = animation;
+  if (slot) {
+    bird.landingTimer = setTimeout(() => bird.element.classList.add('landing'),duration - 1260);
+  }
   animation.finished.then(() => {
     if (bird.flight !== animation || !bird.running) return;
     const landing = slot && perchPoint(slot);
     if (landing && Math.hypot(landing.x-to.x,landing.y-to.y) < 34 && !drag?.moved && Math.abs(T-s) < .05) {
       animation.cancel();
       bird.flight = null;
+      clearTimeout(bird.landingTimer);
+      bird.element.classList.remove('landing');
       bird.element.classList.add('perched');
       placePerchedBird(bird,landing);
       bird.timer = setTimeout(() => takeOffBird(bird),birdRange(3600,6800));
     } else if (slot) {
-      birdFlight(bird,to,{x:bird.direction>0 ? innerWidth+38 : -38,y:skyY()},null,true);
+      birdFlight(bird,to,{x:birdEdge(bird.direction > 0),y:skyY()},null,true);
     } else {
       resetBird(bird);
       bird.timer = setTimeout(() => launchBird(bird),birdRange(300,1400));
@@ -2600,8 +2589,8 @@ function birdFlight(bird,from,to,slot = null,fleeing = false) {
 function launchBird(bird) {
   const rightward = Math.random() < .5;
   const slot = choosePerch();
-  const from = {x:rightward ? -38 : innerWidth+38,y:skyY()};
-  const destination = slot ? perchPoint(slot) : {x:rightward ? innerWidth+38 : -38,y:skyY()};
+  const from = {x:birdEdge(!rightward),y:skyY()};
+  const destination = slot ? perchPoint(slot) : {x:birdEdge(rightward),y:skyY()};
   birdFlight(bird,from,destination,slot);
 }
 function placePerchedBird(bird,point) {
@@ -2612,7 +2601,7 @@ function placePerchedBird(bird,point) {
 function takeOffBird(bird) {
   if (!bird.point) return;
   const direction = Math.random() < .6 ? bird.direction : -bird.direction;
-  birdFlight(bird,bird.point,{x:direction>0 ? innerWidth+38 : -38,y:skyY()},null,true);
+  birdFlight(bird,bird.point,{x:birdEdge(direction > 0),y:skyY()},null,true);
 }
 function trackPerchedBirds() {
   for (const bird of flock) {
