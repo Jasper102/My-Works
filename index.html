@@ -1960,9 +1960,9 @@ a{color:inherit}
 .sky-birds{position:fixed;inset:0;z-index:11;overflow:hidden;pointer-events:none}
 .flying-bird{position:absolute;left:0;top:0;width:60px;height:48px;transform-origin:36px 40px;transform:translate3d(-64px,-64px,0)}
 /* Sprite rows are landing, flying, and preening. Each row contains nine frames. */
-.flying-bird::before{content:"";position:absolute;inset:0;background:url("./bird-sprites.png") no-repeat 0 var(--bird-row,-48px)/540px 144px;image-rendering:pixelated;animation:bird-frames 1.26s steps(9,end) infinite}
+.flying-bird::before{content:"";position:absolute;inset:0;background:url("./bird-sprites.png") no-repeat 0 var(--bird-row,-48px)/540px 144px;image-rendering:pixelated;animation:bird-frames .72s steps(9,end) infinite}
 .flying-bird.landing::before{--bird-row:0px;animation:bird-land 1.12s steps(8,end) both}
-.flying-bird.perched::before{--bird-row:-96px}
+.flying-bird.perched::before{--bird-row:-96px;animation-duration:2.25s}
 @keyframes bird-frames{to{background-position-x:-540px}}
 @keyframes bird-land{to{background-position-x:-480px}}
 .identity,.nav{display:flex;align-items:center}
