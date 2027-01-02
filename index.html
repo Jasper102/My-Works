@@ -1957,6 +1957,26 @@ a{color:inherit}
 .grain{position:fixed;inset:0;z-index:40;pointer-events:none;mix-blend-mode:multiply;opacity:.6;background:top left/220px 220px var(--paper-grain)}
 .bar,.footer{position:fixed;left:var(--margin);right:var(--margin);display:flex;align-items:center;justify-content:space-between;color:var(--cobalt)}
 .bar{height:76px;top:0;z-index:30}
+.sky-birds{position:fixed;inset:76px 0 auto;z-index:3;height:clamp(56px,11vh,110px);overflow:hidden;pointer-events:none;color:var(--cobalt)}
+.flying-bird{position:absolute;left:-44px;top:var(--bird-height);width:26px;height:12px;opacity:.67;animation:bird-flight var(--bird-flight) linear var(--bird-delay) infinite}
+.flying-bird:nth-child(1){--bird-height:12px;--bird-scale:.78;--bird-flight:22s;--bird-delay:-7s;--wing-speed:.67s}
+.flying-bird:nth-child(2){--bird-height:36px;--bird-scale:.58;--bird-flight:27s;--bird-delay:-17s;--wing-speed:.82s;opacity:.53}
+.flying-bird:nth-child(3){--bird-height:23px;--bird-scale:.66;--bird-flight:24s;--bird-delay:-3s;--wing-speed:.74s;opacity:.58}
+.flying-bird::before{content:"";position:absolute;left:10px;top:5px;width:10px;height:4px;background:currentColor;clip-path:polygon(0 64%,40% 23%,68% 14%,77% 0,100% 33%,72% 54%,49% 100%,17% 90%)}
+.bird-wing{position:absolute;right:50%;top:3px;width:13px;height:7px;background:currentColor;clip-path:polygon(0 0,38% 10%,68% 34%,100% 69%,94% 95%,65% 60%,32% 36%);transform-origin:right 65%;--raised:32deg;--lowered:-29deg;animation:bird-flap var(--wing-speed) ease-in-out infinite}
+.bird-wing+.bird-wing{right:auto;left:50%;clip-path:polygon(100% 0,62% 10%,32% 34%,0 69%,6% 95%,35% 60%,68% 36%);transform-origin:left 65%;--raised:-32deg;--lowered:29deg}
+@keyframes bird-flight{
+ 0%{transform:translate3d(0,8px,0) rotate(-6deg) scale(var(--bird-scale))}
+ 26%{transform:translate3d(calc(26vw + 23px),-4px,0) rotate(2deg) scale(var(--bird-scale))}
+ 56%{transform:translate3d(calc(56vw + 49px),5px,0) rotate(6deg) scale(var(--bird-scale))}
+ 81%{transform:translate3d(calc(81vw + 71px),-5px,0) rotate(-4deg) scale(var(--bird-scale))}
+ 100%{transform:translate3d(calc(100vw + 88px),3px,0) rotate(4deg) scale(var(--bird-scale))}
+}
+@keyframes bird-flap{
+ 0%,100%{transform:rotate(var(--raised)) scaleY(1.06)}
+ 45%{transform:rotate(var(--lowered)) scaleY(.64)}
+ 72%{transform:rotate(0deg) scaleY(.86)}
+}
 .identity,.nav{display:flex;align-items:center}
 .identity{gap:16px;white-space:nowrap}
 .identity a{text-decoration:none}
@@ -2103,6 +2123,8 @@ dialog button.box,.file-button{min-height:35px;color:var(--cobalt);border-color:
 @media(max-width:767px){
  :root{--H:min(68vw,40svh);--cy:43%;--margin:16px}
  .bar{height:60px}.identity i{width:22px}.nav>button:not(.burger){display:none}.menu{top:53px}
+ .sky-birds{top:60px}
+ .flying-bird:nth-child(3){display:none}
  .menu #mobile-products{display:flex}
  .kanji{font-size:22vw;opacity:.8}
  .title{font-size:27px;width:min(86vw,500px)}
@@ -2125,11 +2147,16 @@ dialog button.box,.file-button{min-height:35px;color:var(--cobalt);border-color:
  .arrows{bottom:92px}
  .footer{bottom:11px}.ruler{bottom:38px}
 }
-@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:1ms!important}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:1ms!important}.sky-birds{display:none}}
 </style>
 </head>
 <body>
 <div id="archive" inert>
+  <div class="sky-birds" aria-hidden="true">
+    <span class="flying-bird"><i class="bird-wing"></i><i class="bird-wing"></i></span>
+    <span class="flying-bird"><i class="bird-wing"></i><i class="bird-wing"></i></span>
+    <span class="flying-bird"><i class="bird-wing"></i><i class="bird-wing"></i></span>
+  </div>
   <header class="bar">
     <div class="identity lbl"><a href="./" data-brand>EAGROTE</a><i></i><span>Product Archive</span></div>
     <nav class="nav lbl" aria-label="Archive">
