@@ -1966,6 +1966,7 @@ a{color:inherit}
 .burger::before,.burger::after{content:"";width:26px;height:1.5px;background:currentColor}
 .menu{position:absolute;right:0;top:62px;width:min(310px,calc(100vw - 2 * var(--margin)));padding:20px;background:var(--sheet);border:1px solid var(--cobalt);box-shadow:4px 6px 0 rgba(31,63,176,.12)}
 .menu button{display:flex;min-height:38px;margin-top:5px;width:100%;justify-content:flex-start;border-color:currentColor}
+.menu #mobile-products{display:none}
 .menu p{margin:0 0 9px;line-height:1.4}
 .kanji{position:fixed;z-index:1;writing-mode:vertical-rl;font:800 min(19vh,12.5vw)/1.02 "Noto Sans JP Big","Noto Sans JP",sans-serif;letter-spacing:.02em;color:transparent;background:radial-gradient(circle at 50% 50%,rgba(64,82,138,.55) 0 36%,transparent 40%) 0 0/3px 3px,linear-gradient(rgba(110,122,160,.26),rgba(110,122,160,.26));background-clip:text;pointer-events:none}
 .kanji.left{left:2.4vw;top:13vh}.kanji.right{right:2.4vw;top:9vh}
@@ -2048,6 +2049,13 @@ a{color:inherit}
 .reader-controls output{min-width:8ch;text-align:center}
 dialog{background:var(--sheet);color:var(--ink);border:1px solid var(--cobalt);padding:24px;width:min(780px,calc(100vw - 28px));max-height:calc(100dvh - 28px);user-select:text}
 dialog::backdrop{background:rgba(20,20,20,.28)}
+.products-dialog{width:min(540px,calc(100vw - 28px))}
+.products-list{list-style:none;margin:0;padding:0;color:var(--cobalt)}
+.products-list li{border-top:1px solid #1f3fb040}
+.products-list button{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;min-height:52px;padding:10px 2px;text-align:left}
+.products-list button:focus-visible{outline-offset:-2px}
+.products-list strong{font-size:17px;font-weight:600;overflow-wrap:anywhere}
+.products-list .lbl{white-space:nowrap}
 .portrait-notice[open]{position:fixed;inset:0;display:grid;place-items:center;margin:0;width:100%;height:100%;max-width:none;max-height:none;border:0;background:var(--paper);color:var(--cobalt);text-align:center}
 .portrait-notice h2{margin:12px 0 0;font-size:clamp(22px,4vw,34px);font-weight:600}
 .access-gate{position:fixed;inset:0;z-index:55;display:grid;place-items:safe center;overflow:auto;padding:24px;background:var(--paper)}
@@ -2088,6 +2096,7 @@ dialog button.box,.file-button{min-height:35px;color:var(--cobalt);border-color:
 @media(max-width:767px){
  :root{--H:min(68vw,40svh);--cy:43%;--margin:16px}
  .bar{height:60px}.identity i{width:22px}.nav>button:not(.burger){display:none}.menu{top:53px}
+ .menu #mobile-products{display:flex}
  .kanji{font-size:22vw;opacity:.8}
  .title{font-size:27px;width:min(86vw,500px)}
  .arrows{inset:auto var(--margin) 108px;transform:none;width:auto}
@@ -2117,13 +2126,14 @@ dialog button.box,.file-button{min-height:35px;color:var(--cobalt);border-color:
   <header class="bar">
     <div class="identity lbl"><a href="./" data-brand>EAGROTE</a><i></i><span>Product Archive</span></div>
     <nav class="nav lbl" aria-label="Archive">
-      <button type="button" id="products">Products</button>
+      <button type="button" id="products" aria-haspopup="dialog" aria-controls="products-dialog">Products</button>
       <button type="button" data-info="about">About</button>
       <button type="button" data-info="journal">Journal</button>
       <button type="button" class="burger" id="menu-button" aria-label="Archive menu" aria-expanded="false" aria-controls="menu"></button>
     </nav>
     <div class="menu" id="menu" hidden>
       <p id="account" role="status"></p>
+      <button type="button" class="box lbl" id="mobile-products" aria-haspopup="dialog" aria-controls="products-dialog">Products</button>
       <button type="button" class="box lbl" id="sign-in">Sign in with Google</button>
       <button type="button" class="box lbl" id="manage" hidden>Manage Books</button>
       <button type="button" class="box lbl" id="manage-access" hidden>Client Access</button>
@@ -2178,6 +2188,11 @@ dialog button.box,.file-button{min-height:35px;color:var(--cobalt);border-color:
   </div>
 </dialog>
 <dialog id="info"><div class="dialog-head"><h2 id="info-title"></h2><button type="button" class="box lbl" data-close="info">Close</button></div><p id="info-text"></p></dialog>
+<dialog id="products-dialog" class="products-dialog" aria-labelledby="products-title">
+  <div class="dialog-head"><h2 id="products-title">Products</h2><button type="button" class="box lbl" data-close="products-dialog">Close</button></div>
+  <p id="products-status" class="status" role="status" hidden></p>
+  <ul id="products-list" class="products-list"></ul>
+</dialog>
 <dialog id="client-access" aria-labelledby="client-access-title">
   <div class="dialog-head"><h2 id="client-access-title">Client Access</h2><button type="button" class="box lbl" id="client-access-close">Close</button></div>
   <form id="create-access">
@@ -2365,6 +2380,7 @@ function installBooks(next) {
     $('ruler-dot').style.left = percent(dot);
   }
   drawShelf(0);
+  if ($('products-dialog').open) renderProducts();
 }
 const percent = value => value * 100 + '%';
 const position = index => books.length < 2 ? .5 : index / (books.length - 1);
@@ -2641,9 +2657,42 @@ $('ruler').addEventListener('click', event => {
 $('shelf-prev').addEventListener('click', () => step(-1));
 $('shelf-next').addEventListener('click', () => step(1));
 $('open-book').addEventListener('click', openSelected);
-$('products').addEventListener('click', () => {
+function renderProducts() {
+  const list = $('products-list');
+  const focused = document.activeElement?.dataset.bookId;
+  list.replaceChildren();
+  const status = $('products-status');
+  status.hidden = books.length > 0;
+  status.textContent = books.length ? '' : shelfStatus || 'No books have been published yet.';
+  for (const book of books) {
+    const item = make('li');
+    const button = action('', () => {
+      const index = books.findIndex(entry => entry.id === book.id);
+      if (index < 0 || !accessGranted) return;
+      $('products-dialog').close();
+      selectCaption(index,0);
+      openSelected();
+    }, '');
+    button.dataset.bookId = book.id;
+    button.append(make('strong','',book.title),make('span','lbl',pageCount(book.pageCount)));
+    item.append(button);
+    list.append(item);
+    if (book.id === focused) button.focus({preventScroll:true});
+  }
+}
+function openProducts() {
+  if (!accessGranted || $('products-dialog').open) return;
   closeMenu();
-  selectors.children[selected]?.firstChild.focus();
+  renderProducts();
+  document.body.classList.add('native');
+  $('products-dialog').showModal();
+}
+$('products').addEventListener('click',openProducts);
+$('mobile-products').addEventListener('click',openProducts);
+$('products-dialog').addEventListener('close',() => {
+  if (view || !accessGranted) return;
+  document.body.classList.remove('native');
+  $(mobile.matches ? 'menu-button' : 'products').focus({preventScroll:true});
 });
 document.addEventListener('keydown', event => {
   if (view || document.querySelector('dialog[open]') || event.altKey || event.metaKey || event.ctrlKey) return;
@@ -2952,7 +3001,7 @@ function setArchiveAccess(allowed, status = '') {
   const moveFocus = allowed && !accessGranted && $('access-gate').contains(document.activeElement);
   accessGranted = allowed;
   if (lostAccess) {
-    for (const id of ['owner','client-access','info']) $(id).close();
+    for (const id of ['owner','client-access','info','products-dialog']) $(id).close();
     clearReader();
     closeMenu();
     for (const pending of mediaCache.values()) pending.then(url => URL.revokeObjectURL(url), () => {});
