@@ -14,6 +14,32 @@ service cloud.firestore {
         && text(d.label, 100) && d.label.size() > 0
         && d.createdAt is timestamp && d.expiresAt is timestamp && d.expiresAt > request.time;
     }
+    function anonymousReporter() {
+      return request.auth != null && request.auth.token.firebase.sign_in_provider == 'anonymous';
+    }
+    function activitySignIn(entry) {
+      let d = request.resource.data;
+      return clientAccess() && d.kind == 'client'
+        && d.keys().hasOnly(['kind','at','clientUid','clientLabel'])
+        && d.clientUid == request.auth.uid && d.at == request.time
+        && d.clientLabel == get(/databases/$(database)/documents/archiveClientAccess/$(request.auth.uid)).data.label
+        && entry == 'client-' + request.auth.uid + '-' + string(request.auth.token.auth_time)
+        && request.time < timestamp.value(request.auth.token.auth_time * 1000) + duration.value(5, 'm');
+    }
+    function activityRejection(entry) {
+      let d = request.resource.data;
+      let quota = getAfter(/databases/$(database)/documents/archiveActivityLimits/$(request.auth.uid)).data;
+      return d.keys().hasOnly(['kind','at']) && d.kind == 'rejected' && d.at == request.time
+        && quota.at == request.time && quota.entry == entry;
+    }
+    function activityLimitWrite() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['at','since','count','entry']) && d.at == request.time
+        && d.since is timestamp && d.count is int && d.count >= 1 && d.count <= 30 && id(d.entry);
+    }
+    function startsActivityLimitWindow() {
+      return request.resource.data.since == request.time && request.resource.data.count == 1;
+    }
     function id(value) {
       return value.matches('[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}');
     }
@@ -85,6 +111,20 @@ service cloud.firestore {
       allow create: if owner() && clientAccessWrite() && request.resource.data.createdAt == request.time;
       allow update: if owner() && clientAccessWrite()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['expiresAt']);
+    }
+    match /archiveActivity/{entry} {
+      allow read: if owner();
+      allow create: if (anonymousReporter() && activityRejection(entry)) || activitySignIn(entry);
+    }
+    match /archiveActivityLimits/{reporter} {
+      allow get: if anonymousReporter() && request.auth.uid == reporter;
+      allow create: if anonymousReporter() && request.auth.uid == reporter
+        && activityLimitWrite() && startsActivityLimitWindow();
+      allow update: if anonymousReporter() && request.auth.uid == reporter && activityLimitWrite()
+        && (request.time >= resource.data.since + duration.value(1, 'h')
+          ? startsActivityLimitWindow()
+          : (request.resource.data.since == resource.data.since
+            && request.resource.data.count == resource.data.count + 1));
     }
     match /mediaCleanup/{job} {
       allow read, delete: if owner();

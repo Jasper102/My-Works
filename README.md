@@ -5,7 +5,7 @@ The archive is a single HTML file with a curved shelf, a book reader, an owner e
 ## Firebase setup
 
 1. Create a Firebase project and register a Web app. Copy its Web configuration into `CONFIG.firebase` in [index.html](index.html). The archive is currently configured for `my-work-9587c`.
-2. Enable **Google** for the owner and **Email/Password** for client codes in **Authentication → Sign-in method**. In **Authentication → Settings → Authorized domains**, add your site hostname and `localhost` if you use a local preview.
+2. In **Authentication → Sign-in method**, enable **Google** for the owner, **Email/Password** for client codes, and **Anonymous** for reporting rejected attempts. In **Authentication → Settings → Authorized domains**, add your site hostname and `localhost` if you use a local preview.
 3. Sign in to the archive once. Copy your UID from **Authentication → Users** and use it for `CONFIG.ownerUid` in the HTML and the `owner()` check in [firestore.rules](firestore.rules). The current archive owner's UID is already configured.
 4. In **Firestore Database**, create the default database in Standard edition if it does not exist. Publish [firestore.rules](firestore.rules) using the Firestore **Rules** tab or the Firebase CLI.
 
@@ -22,6 +22,10 @@ For an existing public deployment, publish the updated HTML first so visitors ha
 Choose **Owner Google sign-in**, then open the archive menu and select **Client Access**. Enter a client name, choose an expiration date and time in your local timezone, and select **Generate code**. Copy the full generated code and share it directly with that client. The code is shown once. Clients paste it into **Private archive** to open a browser session.
 
 Use **Save expiration** to change the deadline for an issued code or **Revoke** to remove its access immediately. Firestore checks expiration against server time. Firebase Auth handles credentials, and Firestore stores the client label and expiration.
+
+Open **Activity** in the owner menu to see successful client sign-ins and rejected entries submitted through the website. The panel uses your browser's local time. A successful entry shows the label and short code ID from **Client Access**. Rejected entries show the time and outcome. Firestore does not store submitted passwords or codes.
+
+Rejected entries are reported by the website in a separate anonymous Firebase session and are limited to 30 per session per hour. The log covers new events and cannot identify the person behind a rejected attempt or capture sign-in requests made outside the website.
 
 ## Add a work
 
