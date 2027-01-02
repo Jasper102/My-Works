@@ -2076,13 +2076,6 @@ dialog::backdrop{background:rgba(20,20,20,.28)}
 .activity-list li{display:flex;align-items:baseline;justify-content:space-between;gap:8px 20px;flex-wrap:wrap;padding:12px 0;border-top:1px solid #1f3fb040}
 .activity-list strong{display:block;font-weight:600;overflow-wrap:anywhere}
 .activity-list time,.activity-list span{color:var(--muted);font-size:13px}
-.about-dialog{width:min(610px,calc(100vw - 28px))}
-.about-profile section,.about-form label{border-top:1px solid #1f3fb040;padding:14px 0}
-.about-profile p,.about-profile ul{margin:7px 0 0;overflow-wrap:anywhere;line-height:1.6}
-.about-profile p{white-space:pre-wrap}
-.about-profile ul{padding-inline-start:20px}
-.about-form label{display:grid;gap:6px}
-.about-form textarea{width:100%;min-height:90px;padding:8px;border:1px solid #1f3fb068;background:var(--paper);resize:vertical}
 .dialog-head,.owner-actions,.page-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .dialog-head{color:var(--cobalt);margin-bottom:14px}
 dialog h2{font-size:30px;letter-spacing:-.03em;margin:0;font-weight:600}
@@ -2138,7 +2131,7 @@ dialog button.box,.file-button{min-height:35px;color:var(--cobalt);border-color:
     <div class="identity lbl"><a href="./" data-brand>EAGROTE</a><i></i><span>Product Archive</span></div>
     <nav class="nav lbl" aria-label="Archive">
       <button type="button" id="products" aria-haspopup="dialog" aria-controls="products-dialog">Products</button>
-      <button type="button" data-open-about aria-haspopup="dialog" aria-controls="about-dialog">About Me</button>
+      <button type="button" data-info="about">About</button>
       <button type="button" data-info="journal">Journal</button>
       <button type="button" class="burger" id="menu-button" aria-label="Archive menu" aria-expanded="false" aria-controls="menu"></button>
     </nav>
@@ -2150,7 +2143,7 @@ dialog button.box,.file-button{min-height:35px;color:var(--cobalt);border-color:
       <button type="button" class="box lbl" id="manage-access" hidden>Client Access</button>
       <button type="button" class="box lbl" id="show-activity" hidden>Activity</button>
       <button type="button" class="box lbl" id="sign-out" hidden>Sign Out</button>
-      <button type="button" class="box lbl" data-open-about aria-haspopup="dialog" aria-controls="about-dialog">About Me</button>
+      <button type="button" class="box lbl" data-info="about">About</button>
       <button type="button" class="box lbl" data-info="journal">Journal</button>
     </div>
   </header>
@@ -2200,30 +2193,6 @@ dialog button.box,.file-button{min-height:35px;color:var(--cobalt);border-color:
   </div>
 </dialog>
 <dialog id="info"><div class="dialog-head"><h2 id="info-title"></h2><button type="button" class="box lbl" data-close="info">Close</button></div><p id="info-text"></p></dialog>
-<dialog id="about-dialog" class="about-dialog" aria-labelledby="about-title">
-  <div class="dialog-head">
-    <h2 id="about-title">About Me</h2>
-    <div class="owner-actions">
-      <button type="button" class="box lbl" id="edit-about" hidden>Edit profile</button>
-      <button type="button" class="box lbl" id="close-about" data-close="about-dialog">Close</button>
-    </div>
-  </div>
-  <div id="about-profile" class="about-profile">
-    <section id="about-intro-section" hidden><h3>Introduction</h3><p id="about-intro"></p></section>
-    <section id="about-racing-section" hidden><h3>Racing Experience</h3><ul id="about-racing"></ul></section>
-    <section id="about-licenses-section" hidden><h3>Licenses</h3><ul id="about-licenses"></ul></section>
-  </div>
-  <form id="about-form" class="about-form" hidden>
-    <label>Introduction <textarea id="edit-intro" maxlength="1600"></textarea></label>
-    <label>Racing experience <textarea id="edit-racing" maxlength="2400" placeholder="One race or series per line"></textarea></label>
-    <label>Licenses <textarea id="edit-licenses" maxlength="1200" placeholder="One license per line"></textarea></label>
-    <div class="owner-actions">
-      <button type="submit" class="box lbl" id="save-about">Save profile</button>
-      <button type="button" class="box lbl" id="cancel-about">Cancel</button>
-    </div>
-  </form>
-  <p id="about-status" class="status" role="status"></p>
-</dialog>
 <dialog id="products-dialog" class="products-dialog" aria-labelledby="products-title">
   <div class="dialog-head"><h2 id="products-title">Products</h2><button type="button" class="box lbl" data-close="products-dialog">Close</button></div>
   <p id="products-status" class="status" role="status" hidden></p>
@@ -2291,6 +2260,7 @@ dialog button.box,.file-button{min-height:35px;color:var(--cobalt);border-color:
 <script type="module">
 const CONFIG = {
   brand: 'EAGROTE',
+  about: 'An archive of product books.',
   journal: 'No journal entries have been published.',
   social: [],
   ownerUid: 'xwGxp5RLPPbYdwNKgyI1oSiGPjl2',
@@ -3042,7 +3012,7 @@ function setArchiveAccess(allowed, status = '') {
   const moveFocus = allowed && !accessGranted && $('access-gate').contains(document.activeElement);
   accessGranted = allowed;
   if (lostAccess) {
-    for (const id of ['owner','client-access','info','products-dialog','activity-dialog','about-dialog']) $(id).close();
+    for (const id of ['owner','client-access','info','products-dialog','activity-dialog']) $(id).close();
     clearReader();
     closeMenu();
     for (const pending of mediaCache.values()) pending.then(url => URL.revokeObjectURL(url), () => {});
@@ -3096,7 +3066,6 @@ async function connectFirebase() {
   const cleanupRef = id => fs.doc(db,'mediaCleanup',id);
   const booksRef = fs.collection(db,'books');
   const accessRef = client => fs.doc(db,'archiveClientAccess',client);
-  const aboutRef = fs.doc(db,'archiveProfile','about');
   const activityRef = fs.collection(db,'archiveActivity');
   const sortedPages = id => fs.query(fs.collection(bookRef(id),'pages'),fs.orderBy('position'));
   const unpack = snapshot => ({id:snapshot.id,...snapshot.data()});
@@ -3151,10 +3120,6 @@ async function connectFirebase() {
       recordClientSignIn(account).catch(() => {});
     },
     recordRejectedCode,
-    async getAbout() {
-      return (await fs.getDocFromServer(aboutRef)).data() || {};
-    },
-    saveAbout: profile => fs.setDoc(aboutRef,{...profile,updatedAt:fs.serverTimestamp()}),
     async listActivity(cursor) {
       const constraints = [fs.orderBy('at','desc'),fs.limit(40)];
       if (cursor) constraints.push(fs.startAfter(cursor));
@@ -3440,106 +3405,19 @@ $('sign-out').addEventListener('click', async () => {
     refreshAccount();
   }
 });
-function showInfo() {
+function showInfo(type) {
   const dialog = $('info');
   closeMenu();
-  $('info-title').textContent = 'Journal';
-  $('info-text').textContent = CONFIG.journal;
+  $('info-title').textContent = type === 'about' ? 'About' : 'Journal';
+  $('info-text').textContent = CONFIG[type];
   document.body.classList.add('native');
   dialog.showModal();
 }
 document.querySelectorAll('[data-info]').forEach(button =>
-  button.addEventListener('click',showInfo));
+  button.addEventListener('click', () => showInfo(button.dataset.info)));
 document.querySelectorAll('[data-close]').forEach(button =>
   button.addEventListener('click', () => $(button.dataset.close).close()));
 $('info').addEventListener('close', () => document.body.classList.remove('native'));
-
-const aboutDialog = $('about-dialog');
-const aboutForm = $('about-form');
-const aboutFields = ['intro','racing','licenses'];
-let aboutProfile = null;
-let aboutRequest = 0;
-let savingAbout = false;
-let aboutOpener = null;
-function renderAbout(profile) {
-  for (const key of aboutFields) {
-    const value = profile[key] || '';
-    const content = $('about-' + key);
-    if (key === 'intro') content.textContent = value;
-    else content.replaceChildren(...value.split('\n').map(line => line.trim()).filter(Boolean).map(line => make('li','',line)));
-    $('about-' + key + '-section').hidden = !value;
-  }
-  $('about-profile').hidden = false;
-  aboutForm.hidden = true;
-  $('edit-about').hidden = !isOwner() || !aboutProfile;
-}
-async function openAbout(event) {
-  if (!accessGranted || aboutDialog.open) return;
-  const request = ++aboutRequest;
-  aboutOpener = event.currentTarget;
-  closeMenu();
-  aboutProfile = null;
-  renderAbout({});
-  $('about-status').textContent = 'Loading profile…';
-  document.body.classList.add('native');
-  aboutDialog.showModal();
-  try {
-    const profile = await backend.getAbout();
-    if (request !== aboutRequest || !accessGranted || !aboutDialog.open) return;
-    aboutProfile = profile;
-    renderAbout(profile);
-    $('about-status').textContent = aboutFields.some(key => profile[key]) ? '' : 'No profile details yet.';
-  } catch (error) {
-    if (request === aboutRequest && aboutDialog.open) $('about-status').textContent = 'Could not load the profile. ' + message(error);
-  }
-}
-document.querySelectorAll('[data-open-about]').forEach(button => button.addEventListener('click',openAbout));
-$('edit-about').addEventListener('click',() => {
-  if (!isOwner() || !aboutProfile) return;
-  for (const key of aboutFields) $('edit-' + key).value = aboutProfile[key] || '';
-  $('about-profile').hidden = true;
-  $('edit-about').hidden = true;
-  aboutForm.hidden = false;
-  $('about-status').textContent = '';
-  $('edit-intro').focus();
-});
-$('cancel-about').addEventListener('click',() => {
-  renderAbout(aboutProfile);
-  $('about-status').textContent = aboutFields.some(key => aboutProfile[key]) ? '' : 'No profile details yet.';
-  $('edit-about').focus({preventScroll:true});
-});
-aboutForm.addEventListener('submit',async event => {
-  event.preventDefault();
-  if (!isOwner() || savingAbout) return;
-  const request = aboutRequest;
-  const profile = Object.fromEntries(aboutFields.map(key => [key,$('edit-' + key).value.trim()]));
-  savingAbout = true;
-  $('about-status').textContent = 'Saving profile…';
-  const controls = [...aboutForm.elements,$('close-about')];
-  controls.forEach(control => { control.disabled = true; });
-  try {
-    await backend.saveAbout(profile);
-    if (request !== aboutRequest || !aboutDialog.open || !isOwner()) return;
-    aboutProfile = profile;
-    renderAbout(profile);
-    $('about-status').textContent = 'Profile saved.';
-    $('edit-about').focus({preventScroll:true});
-  } catch (error) {
-    if (request === aboutRequest && aboutDialog.open) $('about-status').textContent = 'Could not save the profile. ' + message(error);
-  } finally {
-    savingAbout = false;
-    controls.forEach(control => { control.disabled = false; });
-  }
-});
-aboutDialog.addEventListener('cancel',event => { if (savingAbout) event.preventDefault(); });
-aboutDialog.addEventListener('close',() => {
-  aboutRequest++;
-  aboutProfile = null;
-  aboutForm.reset();
-  renderAbout({});
-  document.body.classList.remove('native');
-  if (accessGranted) ($('menu').contains(aboutOpener) ? $('menu-button') : aboutOpener)?.focus({preventScroll:true});
-});
 
 const clientDialog = $('client-access');
 const clientForm = $('create-access');
