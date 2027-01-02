@@ -126,6 +126,15 @@ service cloud.firestore {
           : (request.resource.data.since == resource.data.since
             && request.resource.data.count == resource.data.count + 1));
     }
+    match /archiveProfile/about {
+      allow get: if owner() || clientAccess();
+      allow create, update: if owner()
+        && request.resource.data.keys().hasOnly(['intro','racing','licenses','updatedAt'])
+        && text(request.resource.data.intro, 1600)
+        && text(request.resource.data.racing, 2400)
+        && text(request.resource.data.licenses, 1200)
+        && request.resource.data.updatedAt == request.time;
+    }
     match /mediaCleanup/{job} {
       allow read, delete: if owner();
       allow create: if owner() && id(job)

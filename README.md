@@ -35,6 +35,10 @@ Open the archive menu, sign in with the owner's Google account, and choose **Man
 
 The editor accepts JPEG, PNG, WebP, AVIF, and GIF files up to 12 MiB and fits each saved image within 900 KiB. Larger images are resized and compressed as needed. A GIF that needs compression is saved as a still image.
 
+## About Me
+
+Open **About Me → Edit profile** as the owner to add an introduction, racing experience, and licenses. Enter one race, series, or license per line. Only the owner can save changes, and clients with an active code can read the saved profile.
+
 ## Publishing and access
 
 Image bytes are stored in separate Firestore documents and stay private during staging. A Firestore transaction publishes the book, pages, and image registrations together. The owner and clients with an active code can read catalog content and fetch published photos. The frontend displays photos using temporary object URLs.
