@@ -25,6 +25,8 @@ Use **Save expiration** to change the deadline for an issued code or **Revoke** 
 
 Open **Activity** in the owner menu to see successful client sign-ins and rejected entries submitted through the website. The panel uses your browser's local time. A successful entry shows the label and short code ID from **Client Access**. Rejected entries show the time and outcome. Firestore does not store submitted passwords or codes.
 
+Choose **Delete** next to a record and confirm to remove that entry.
+
 Rejected entries are reported by the website in a separate anonymous Firebase session and are limited to 30 per session per hour. The log covers new events and cannot identify the person behind a rejected attempt or capture sign-in requests made outside the website.
 
 ## Add a work

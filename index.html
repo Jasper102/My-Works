@@ -3126,6 +3126,7 @@ async function connectFirebase() {
       const {docs} = await fs.getDocsFromServer(fs.query(activityRef,...constraints));
       return {entries:docs.map(unpack),next:docs.length === 40 ? docs.at(-1) : null};
     },
+    deleteActivity: entry => fs.deleteDoc(fs.doc(activityRef,entry)),
     signOut: () => authSdk.signOut(auth),
     pages: async id => (await fs.getDocsFromServer(sortedPages(id))).docs.map(unpack),
     listClientAccess: async () => (await fs.getDocsFromServer(fs.query(
@@ -3560,12 +3561,41 @@ const activityDialog = $('activity-dialog');
 const activityTime = new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'medium'});
 let activityCursor = null;
 let activityRequest = 0;
+let activityBusy = false;
+function setActivityBusy(busy) {
+  activityBusy = busy;
+  $('reload-activity').disabled = $('older-activity').disabled = busy;
+  for (const button of $('activity-list').querySelectorAll('button')) button.disabled = busy;
+}
+async function deleteActivityRecord(entry,item,button) {
+  if (activityBusy || !isOwner() || !confirm('Delete this activity record?')) return;
+  const request = ++activityRequest;
+  const status = $('activity-status');
+  let focus = button;
+  setActivityBusy(true);
+  status.textContent = 'Deleting record…';
+  try {
+    await backend.deleteActivity(entry.id);
+    if (request !== activityRequest || !activityDialog.open || !isOwner()) return;
+    focus = item.nextElementSibling?.querySelector('button') ||
+      item.previousElementSibling?.querySelector('button') || $('reload-activity');
+    item.remove();
+    status.textContent = 'Activity record deleted.';
+  } catch (error) {
+    if (request === activityRequest && activityDialog.open) status.textContent = 'Could not delete record. ' + message(error);
+  } finally {
+    if (request === activityRequest && activityDialog.open) {
+      setActivityBusy(false);
+      focus.focus({preventScroll:true});
+    }
+  }
+}
 async function loadActivity(older = false) {
   const request = ++activityRequest;
   const list = $('activity-list');
   const status = $('activity-status');
   const more = $('older-activity');
-  $('reload-activity').disabled = more.disabled = true;
+  setActivityBusy(true);
   status.textContent = 'Loading activity…';
   try {
     const result = await backend.listActivity(older ? activityCursor : null);
@@ -3583,7 +3613,11 @@ async function loadActivity(older = false) {
       const date = entry.at.toDate();
       const time = make('time','',activityTime.format(date));
       time.dateTime = date.toISOString();
-      item.append(detail,time);
+      const controls = make('div','owner-actions');
+      const remove = action('Delete',() => deleteActivityRecord(entry,item,remove));
+      remove.setAttribute('aria-label','Delete ' + (entry.kind === 'client' ? 'sign-in for ' + entry.clientLabel : 'wrong code attempt') + ' at ' + time.textContent);
+      controls.append(time,remove);
+      item.append(detail,controls);
       list.append(item);
     }
     activityCursor = result.next;
@@ -3592,7 +3626,7 @@ async function loadActivity(older = false) {
   } catch (error) {
     if (request === activityRequest && activityDialog.open) status.textContent = 'Could not load activity. ' + message(error);
   } finally {
-    if (request === activityRequest) $('reload-activity').disabled = more.disabled = false;
+    if (request === activityRequest) setActivityBusy(false);
   }
 }
 $('show-activity').addEventListener('click',() => {
