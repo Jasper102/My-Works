@@ -1957,21 +1957,16 @@ a{color:inherit}
 .grain{position:fixed;inset:0;z-index:40;pointer-events:none;mix-blend-mode:multiply;opacity:.6;background:top left/220px 220px var(--paper-grain)}
 .bar,.footer{position:fixed;left:var(--margin);right:var(--margin);display:flex;align-items:center;justify-content:space-between;color:var(--cobalt)}
 .bar{height:76px;top:0;z-index:30}
-.sky-birds{position:fixed;inset:76px 0 auto;z-index:3;height:clamp(56px,11vh,110px);overflow:hidden;pointer-events:none;color:var(--cobalt)}
-.flying-bird{position:absolute;left:-44px;top:var(--bird-height);width:26px;height:12px;opacity:.67;animation:bird-flight var(--bird-flight) linear var(--bird-delay) infinite}
-.flying-bird:nth-child(1){--bird-height:12px;--bird-scale:.78;--bird-flight:22s;--bird-delay:-7s;--wing-speed:.67s}
-.flying-bird:nth-child(2){--bird-height:36px;--bird-scale:.58;--bird-flight:27s;--bird-delay:-17s;--wing-speed:.82s;opacity:.53}
-.flying-bird:nth-child(3){--bird-height:23px;--bird-scale:.66;--bird-flight:24s;--bird-delay:-3s;--wing-speed:.74s;opacity:.58}
+.sky-birds{position:fixed;inset:0;z-index:11;overflow:hidden;pointer-events:none;color:var(--cobalt)}
+.flying-bird{position:absolute;left:0;top:0;width:26px;height:12px;opacity:.67;transform-origin:13px 8px;transform:translate3d(-48px,-48px,0)}
+.flying-bird:nth-child(1){--wing-speed:.67s}
+.flying-bird:nth-child(2){--wing-speed:.82s;opacity:.53}
+.flying-bird:nth-child(3){--wing-speed:.74s;opacity:.58}
 .flying-bird::before{content:"";position:absolute;left:10px;top:5px;width:10px;height:4px;background:currentColor;clip-path:polygon(0 64%,40% 23%,68% 14%,77% 0,100% 33%,72% 54%,49% 100%,17% 90%)}
 .bird-wing{position:absolute;right:50%;top:3px;width:13px;height:7px;background:currentColor;clip-path:polygon(0 0,38% 10%,68% 34%,100% 69%,94% 95%,65% 60%,32% 36%);transform-origin:right 65%;--raised:32deg;--lowered:-29deg;animation:bird-flap var(--wing-speed) ease-in-out infinite}
 .bird-wing+.bird-wing{right:auto;left:50%;clip-path:polygon(100% 0,62% 10%,32% 34%,0 69%,6% 95%,35% 60%,68% 36%);transform-origin:left 65%;--raised:-32deg;--lowered:29deg}
-@keyframes bird-flight{
- 0%{transform:translate3d(0,8px,0) rotate(-6deg) scale(var(--bird-scale))}
- 26%{transform:translate3d(calc(26vw + 23px),-4px,0) rotate(2deg) scale(var(--bird-scale))}
- 56%{transform:translate3d(calc(56vw + 49px),5px,0) rotate(6deg) scale(var(--bird-scale))}
- 81%{transform:translate3d(calc(81vw + 71px),-5px,0) rotate(-4deg) scale(var(--bird-scale))}
- 100%{transform:translate3d(calc(100vw + 88px),3px,0) rotate(4deg) scale(var(--bird-scale))}
-}
+.flying-bird.perched .bird-wing{animation:none;transform:rotate(var(--lowered)) scale(.68,.6)}
+.flying-bird.perched::after{content:"";position:absolute;left:13px;top:7px;width:3px;height:2px;border-left:1px solid currentColor;border-right:1px solid currentColor}
 @keyframes bird-flap{
  0%,100%{transform:rotate(var(--raised)) scaleY(1.06)}
  45%{transform:rotate(var(--lowered)) scaleY(.64)}
@@ -2123,7 +2118,6 @@ dialog button.box,.file-button{min-height:35px;color:var(--cobalt);border-color:
 @media(max-width:767px){
  :root{--H:min(68vw,40svh);--cy:43%;--margin:16px}
  .bar{height:60px}.identity i{width:22px}.nav>button:not(.burger){display:none}.menu{top:53px}
- .sky-birds{top:60px}
  .flying-bird:nth-child(3){display:none}
  .menu #mobile-products{display:flex}
  .kanji{font-size:22vw;opacity:.8}
@@ -2515,6 +2509,134 @@ function drawShelf(dt) {
   $('open-book').style.transform = 'scale(' + scale + ')';
   $('open-book').style.pointerEvents = scale < .3 ? 'none' : '';
 }
+const flock = Array.from(document.querySelectorAll('.flying-bird'),(element,index) => ({
+  element,scale:[.78,.58,.66][index],running:false
+}));
+const birdRange = (min,max) => min + (max - min) * Math.random();
+const skyTop = () => (mobile.matches ? 60 : 76) + 7;
+const skyY = () => skyTop() + birdRange(4,Math.min(64,innerHeight * .12));
+const perchFace = slot => Math.abs(slot.index - s) < .5 ? slot.cover : slot.spine;
+function perchPoint(slot) {
+  if (!slot.element.isConnected || slot.element.hidden) return null;
+  const rect = perchFace(slot).getBoundingClientRect();
+  const center = (rect.left + rect.right) / 2;
+  if (center < 22 || center > innerWidth - 22 || rect.width < 12 || rect.top < skyTop() + 16) return null;
+  return {x:center - 13,y:rect.top - 8};
+}
+function birdTransform(bird,point,angle = 0) {
+  return `translate3d(${point.x}px,${point.y}px,0) rotate(${angle}deg) scale(${bird.direction * bird.scale},${bird.scale})`;
+}
+function resetBird(bird) {
+  clearTimeout(bird.timer);
+  bird.flight?.cancel();
+  bird.flight = null;
+  bird.point = null;
+  bird.slot = null;
+  bird.element.classList.remove('perched');
+  bird.element.style.transform = '';
+}
+function choosePerch() {
+  if (Math.random() > .36 || view || drag || Math.abs(T-s) > .05 || flock.some(bird => bird.slot)) return null;
+  const nearby = shelfSlots.filter(slot => Math.abs(slot.index-s) <= 5 && perchPoint(slot));
+  const actualBooks = nearby.filter(slot => slot.book);
+  const available = actualBooks.length ? actualBooks : nearby;
+  return available[Math.floor(Math.random()*available.length)] || null;
+}
+function birdFlight(bird,from,to,slot = null,fleeing = false) {
+  resetBird(bird);
+  bird.slot = slot;
+  const dx = to.x-from.x;
+  bird.direction = Math.sign(dx) || 1;
+  const firstY = fleeing ? from.y - birdRange(36,74) : Math.max(skyTop(),from.y + birdRange(-38,35));
+  const secondY = slot ? Math.max(skyTop(),to.y - birdRange(38,78)) : Math.max(skyTop(),to.y + birdRange(-30,45));
+  const frames = [];
+  let lastY = from.y;
+  for (let i = 0; i <= 24; i++) {
+    const t = i/24;
+    const a = 1-t;
+    const point = {
+      x:from.x + dx*(3*a*a*t*.28 + 3*a*t*t*.72 + t*t*t),
+      y:a*a*a*from.y + 3*a*a*t*firstY + 3*a*t*t*secondY + t*t*t*to.y
+    };
+    const angle = clamp((point.y-lastY)*2,-21,21) * bird.direction;
+    frames.push({transform:birdTransform(bird,point,angle)});
+    lastY = point.y;
+  }
+  const duration = clamp(Math.abs(dx) * (fleeing ? birdRange(3.2,5) : birdRange(8,13)), fleeing ? 850 : 2700, fleeing ? 4200 : 17600);
+  const animation = bird.element.animate(frames,{duration,easing:fleeing ? 'cubic-bezier(.16,.66,.42,1)' : slot ? 'cubic-bezier(.38,.18,.68,1)' : 'linear',fill:'both'});
+  bird.flight = animation;
+  animation.finished.then(() => {
+    if (bird.flight !== animation || !bird.running) return;
+    const landing = slot && perchPoint(slot);
+    if (landing && Math.hypot(landing.x-to.x,landing.y-to.y) < 34 && Math.abs(T-s) < .1) {
+      animation.cancel();
+      bird.flight = null;
+      bird.element.classList.add('perched');
+      placePerchedBird(bird,landing);
+      bird.timer = setTimeout(() => takeOffBird(bird),birdRange(2800,6400));
+    } else if (slot) {
+      birdFlight(bird,to,{x:bird.direction>0 ? innerWidth+38 : -38,y:skyY()},null,true);
+    } else {
+      resetBird(bird);
+      bird.timer = setTimeout(() => launchBird(bird),birdRange(300,1400));
+    }
+  },() => {});
+}
+function launchBird(bird) {
+  const rightward = Math.random() < .5;
+  const slot = choosePerch();
+  const from = {x:rightward ? -38 : innerWidth+38,y:skyY()};
+  const destination = slot ? perchPoint(slot) : {x:rightward ? innerWidth+38 : -38,y:skyY()};
+  birdFlight(bird,from,destination,slot);
+}
+function placePerchedBird(bird,point) {
+  bird.point = point;
+  bird.perchView = [s,size.W,size.H];
+  bird.element.style.transform = birdTransform(bird,point);
+}
+function takeOffBird(bird) {
+  if (!bird.point) return;
+  const direction = Math.random() < .6 ? bird.direction : -bird.direction;
+  birdFlight(bird,bird.point,{x:direction>0 ? innerWidth+38 : -38,y:skyY()},null,true);
+}
+function trackPerchedBirds() {
+  for (const bird of flock) {
+    if (!bird.point) continue;
+    const [previous,width,height] = bird.perchView;
+    if (bird.slot.element.isConnected && previous === s && width === size.W && height === size.H) continue;
+    const point = perchPoint(bird.slot);
+    if (point) placePerchedBird(bird,point);
+    else takeOffBird(bird);
+  }
+}
+function disturbPerchedBird(event) {
+  const touched = event.target.closest('.book');
+  for (const bird of flock) {
+    if (!bird.point || !bird.slot.element.isConnected) continue;
+    const rect = perchFace(bird.slot).getBoundingClientRect();
+    const inside = event.clientX >= rect.left && event.clientX <= rect.right &&
+      event.clientY >= rect.top && event.clientY <= rect.bottom;
+    if (touched === bird.slot.element || (!touched && inside)) takeOffBird(bird);
+  }
+}
+function syncBirdFlight() {
+  const enabled = accessGranted && !reduced.matches && !phoneLandscape.matches && !document.hidden;
+  flock.forEach((bird,index) => {
+    const running = enabled && (index < 2 || !mobile.matches);
+    if (running === bird.running) return;
+    bird.running = running;
+    resetBird(bird);
+    if (running) bird.timer = setTimeout(() => launchBird(bird),birdRange(50,480)+index*430);
+  });
+}
+mobile.addEventListener('change',syncBirdFlight);
+reduced.addEventListener('change',syncBirdFlight);
+phoneLandscape.addEventListener('change',syncBirdFlight);
+document.addEventListener('visibilitychange',syncBirdFlight);
+shelf.addEventListener('pointerdown',disturbPerchedBird);
+shelf.addEventListener('pointermove',event => {
+  if (event.pointerType === 'mouse' && !drag?.moved) disturbPerchedBird(event);
+});
 function captionLine(id, value, direction) {
   const mask = $(id);
   const old = [...mask.children];
@@ -2568,6 +2690,7 @@ function tick(time) {
     }
   }
   if (books.length) drawShelf(dt);
+  trackPerchedBirds();
   if (pointer.active && fine.matches && !view && !document.querySelector('dialog[open]')) {
     const cursor = $('cursor');
     const target = document.elementFromPoint(pointer.x, pointer.y);
@@ -3053,6 +3176,7 @@ function setArchiveAccess(allowed, status = '') {
   $('archive').inert = !allowed || Boolean(view);
   $('access-gate').hidden = allowed;
   $('access-status').textContent = status;
+  syncBirdFlight();
   if (lostAccess && !portraitNotice.open) $('access-code').focus({preventScroll:true});
   if (moveFocus && !portraitNotice.open) $('menu-button').focus({preventScroll:true});
 }
