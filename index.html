@@ -1966,11 +1966,23 @@ a{color:inherit}
 .bird-wing{position:absolute;right:50%;top:3px;width:13px;height:7px;background:currentColor;clip-path:polygon(0 0,38% 10%,68% 34%,100% 69%,94% 95%,65% 60%,32% 36%);transform-origin:right 65%;--raised:32deg;--lowered:-29deg;animation:bird-flap var(--wing-speed) ease-in-out infinite}
 .bird-wing+.bird-wing{right:auto;left:50%;clip-path:polygon(100% 0,62% 10%,32% 34%,0 69%,6% 95%,35% 60%,68% 36%);transform-origin:left 65%;--raised:-32deg;--lowered:29deg}
 .flying-bird.perched .bird-wing{animation:none;transform:rotate(var(--lowered)) scale(.68,.6)}
+.flying-bird.perched::before{transform-origin:35% 80%;animation:bird-preen-head 2.6s ease-in-out infinite}
+.flying-bird.perched .bird-wing+.bird-wing{animation:bird-preen-wing 2.6s ease-in-out infinite}
 .flying-bird.perched::after{content:"";position:absolute;left:13px;top:7px;width:3px;height:2px;border-left:1px solid currentColor;border-right:1px solid currentColor}
 @keyframes bird-flap{
  0%,100%{transform:rotate(var(--raised)) scaleY(1.06)}
  45%{transform:rotate(var(--lowered)) scaleY(.64)}
  72%{transform:rotate(0deg) scaleY(.86)}
+}
+@keyframes bird-preen-head{
+ 0%,14%,74%,100%{transform:none}
+ 31%,49%,65%{transform:translate(-1px,1px) rotate(41deg)}
+ 40%,57%{transform:translate(-.5px,.6px) rotate(25deg)}
+}
+@keyframes bird-preen-wing{
+ 0%,14%,78%,100%{transform:rotate(var(--lowered)) scale(.68,.6)}
+ 31%,49%,65%{transform:rotate(53deg) scale(.8,.75)}
+ 40%,57%{transform:rotate(45deg) scale(.75,.69)}
 }
 .identity,.nav{display:flex;align-items:center}
 .identity{gap:16px;white-space:nowrap}
@@ -2562,8 +2574,11 @@ function birdFlight(bird,from,to,slot = null,fleeing = false) {
     frames.push({transform:birdTransform(bird,point,angle)});
     lastY = point.y;
   }
-  const duration = clamp(Math.abs(dx) * (fleeing ? birdRange(3.2,5) : birdRange(8,13)), fleeing ? 850 : 2700, fleeing ? 4200 : 17600);
-  const animation = bird.element.animate(frames,{duration,easing:fleeing ? 'cubic-bezier(.16,.66,.42,1)' : slot ? 'cubic-bezier(.38,.18,.68,1)' : 'linear',fill:'both'});
+  const duration = fleeing
+    ? clamp(Math.abs(dx) * birdRange(7,10),2400,9600)
+    : clamp(Math.abs(dx) * birdRange(8,13),2700,17600);
+  const easing = fleeing ? 'cubic-bezier(.33,.16,.63,.86)' : slot ? 'cubic-bezier(.38,.18,.68,1)' : 'linear';
+  const animation = bird.element.animate(frames,{duration,easing,fill:'both'});
   bird.flight = animation;
   animation.finished.then(() => {
     if (bird.flight !== animation || !bird.running) return;
@@ -2573,7 +2588,7 @@ function birdFlight(bird,from,to,slot = null,fleeing = false) {
       bird.flight = null;
       bird.element.classList.add('perched');
       placePerchedBird(bird,landing);
-      bird.timer = setTimeout(() => takeOffBird(bird),birdRange(2800,6400));
+      bird.timer = setTimeout(() => takeOffBird(bird),birdRange(3600,6800));
     } else if (slot) {
       birdFlight(bird,to,{x:bird.direction>0 ? innerWidth+38 : -38,y:skyY()},null,true);
     } else {
