@@ -2670,8 +2670,7 @@ function renderProducts() {
       const index = books.findIndex(entry => entry.id === book.id);
       if (index < 0 || !accessGranted) return;
       $('products-dialog').close();
-      selectCaption(index,0);
-      openSelected();
+      moveToBook(index);
     }, '');
     button.dataset.bookId = book.id;
     button.append(make('strong','',book.title),make('span','lbl',pageCount(book.pageCount)));
